@@ -349,7 +349,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }`}
                 >
                   <Navigation className="w-3.5 h-3.5" />
-                  <span>{lang === 'kn' ? 'ಲೈವ್ ಜಿಪಿಎಸ್' : 'Live GPS'}</span>
+                  <span>{lang === 'kn' ? 'ಲೈವ್ ಜಿಪಿಎಸ್ (ಡೀಫಾಲ್ಟ್)' : 'Live GPS (Default)'}</span>
                 </button>
 
                 <button

@@ -76,14 +76,29 @@ export const DEFAULT_SETTINGS: UserSettings = {
 };
 
 const STORAGE_KEY = 'skycast_app_settings_v2';
+const LIVE_GPS_DEFAULT_MIGRATION_KEY = 'skycast_live_gps_default_v1';
 
 export function loadUserSettings(): UserSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
+    const hasMigrated = localStorage.getItem(LIVE_GPS_DEFAULT_MIGRATION_KEY) === 'true';
+
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      const merged: UserSettings = { ...DEFAULT_SETTINGS, ...parsed };
+
+      if (!hasMigrated) {
+        merged.startupLocationMode = 'current_location';
+        merged.autoDetectLocation = true;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        localStorage.setItem(LIVE_GPS_DEFAULT_MIGRATION_KEY, 'true');
+      }
+      return merged;
+    }
+
+    if (!hasMigrated) {
+      localStorage.setItem(LIVE_GPS_DEFAULT_MIGRATION_KEY, 'true');
     }
   } catch (err) {
     console.warn('Error loading settings from localStorage:', err);

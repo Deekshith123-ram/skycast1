@@ -243,7 +243,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     sectionLocation: 'Location Management',
     currentLocationLabel: 'Currently Active Location',
-    defaultKarnatakaDesc: 'Default: Whole State of Karnataka (All 31 Districts)',
+    defaultKarnatakaDesc: 'Fallback when GPS is off: Whole State of Karnataka (All 31 Districts)',
     resetToKarnataka: 'Reset to Whole Karnataka Default',
     autoDetectGPS: 'Detect Location Automatically on Startup',
 
@@ -399,7 +399,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     sectionLocation: 'ಸ್ಥಳ ನಿರ್ವಹಣೆ',
     currentLocationLabel: 'ಪ್ರಸ್ತುತ ಸಕ್ರಿಯ ಸ್ಥಳ',
-    defaultKarnatakaDesc: 'ಡೀಫಾಲ್ಟ್: ಇಡೀ ಕರ್ನಾಟಕ ರಾಜ್ಯ (31 ಜಿಲ್ಲೆಗಳು)',
+    defaultKarnatakaDesc: 'ಜಿಪಿಎಸ್ ಆಫ್ ಇದ್ದಾಗ ಪೂರ್ವನಿಯೋಜಿತ ವೀಕ್ಷಣೆ: ಇಡೀ ಕರ್ನಾಟಕ ರಾಜ್ಯ (31 ಜಿಲ್ಲೆಗಳು)',
     resetToKarnataka: 'ಕರ್ನಾಟಕ ರಾಜ್ಯ ಡೀಫಾಲ್ಟ್‌ಗೆ ಮರುಹೊಂದಿಸಿ',
     autoDetectGPS: 'ಆರಂಭದಲ್ಲಿ ಸ್ಥಳ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪತ್ತೆಮಾಡಿ',
 
