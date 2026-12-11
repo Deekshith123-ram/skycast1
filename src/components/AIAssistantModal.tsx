@@ -13,7 +13,6 @@ import {
   Bot,
   User,
   MapPin,
-  HelpCircle,
   Copy,
   CloudSun,
 } from 'lucide-react';
@@ -752,30 +751,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
           )}
 
           <div ref={messagesEndRef} />
-        </div>
-
-        {/* Quick prompt suggestions Carousel */}
-        <div className="px-4 sm:px-6 py-2 border-t border-[#D8E4ED]/60 dark:border-white/10 bg-white/30 dark:bg-[#071328]/45 backdrop-blur-md overflow-x-auto no-scrollbar flex items-center gap-2 flex-shrink-0">
-          <span className="text-[10px] uppercase font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap flex items-center gap-1 mr-1">
-            <HelpCircle className="w-3.5 h-3.5 text-[#00AFCB]" />
-            {lang === 'kn' ? 'ಪ್ರಶ್ನೆಗಳು:' : 'Quick Questions:'}
-          </span>
-          {[
-            t.samplePrompt1,
-            t.samplePrompt2,
-            t.samplePrompt3,
-            t.samplePrompt4,
-          ].map((promptText, idx) => (
-            <button
-              type="button"
-              key={idx}
-              onClick={() => handleSendMessage(promptText)}
-              disabled={isLoading}
-              className="water-droplet-pill px-3 py-1 rounded-full text-[11px] text-[#0F1D2E] dark:text-slate-200 font-medium whitespace-nowrap cursor-pointer hover:border-[#00AFCB]/40 transition"
-            >
-              {promptText}
-            </button>
-          ))}
         </div>
 
         {/* Input Bar */}

@@ -40,7 +40,7 @@ interface RainFilterOption {
 const RAIN_FILTER_OPTIONS: RainFilterOption[] = [
   {
     id: 'all',
-    fullLabel: 'All Prob (0–100%)',
+    fullLabel: 'All Prob',
     shortLabel: 'All Prob',
     Icon: Cloud,
     iconColor: 'text-[#00AFCB] dark:text-cyan-300',
@@ -52,8 +52,8 @@ const RAIN_FILTER_OPTIONS: RainFilterOption[] = [
   },
   {
     id: 'high',
-    fullLabel: 'High (≥60%)',
-    shortLabel: 'High (≥60%)',
+    fullLabel: 'High',
+    shortLabel: 'High',
     Icon: CloudRain,
     iconColor: 'text-blue-600 dark:text-blue-400',
     activeTextColor: 'text-[#1E40AF] dark:text-blue-300',
@@ -64,8 +64,8 @@ const RAIN_FILTER_OPTIONS: RainFilterOption[] = [
   },
   {
     id: 'moderate',
-    fullLabel: 'Mod (30–59%)',
-    shortLabel: 'Mod (30–59%)',
+    fullLabel: 'Mod',
+    shortLabel: 'Mod',
     Icon: CloudDrizzle,
     iconColor: 'text-[#007A8E] dark:text-cyan-300',
     activeTextColor: 'text-[#007A8E] dark:text-cyan-300',
@@ -76,8 +76,8 @@ const RAIN_FILTER_OPTIONS: RainFilterOption[] = [
   },
   {
     id: 'low',
-    fullLabel: 'Low (<30%)',
-    shortLabel: 'Low (<30%)',
+    fullLabel: 'Low',
+    shortLabel: 'Low',
     Icon: CloudSun,
     iconColor: 'text-emerald-600 dark:text-emerald-400',
     activeTextColor: 'text-emerald-800 dark:text-emerald-300',

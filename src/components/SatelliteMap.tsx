@@ -727,16 +727,16 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
     <>
       {/* Free Space Above Map Window: Karnataka Satellite Clouds Status Line & Real-Time Layer Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-0.5">
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-sm border-2 border-[#009BB2] dark:border-cyan-400 bg-white/95 dark:bg-[#071328]/95 backdrop-blur-md ring-1 ring-[#00AFCB]/30 dark:ring-cyan-400/30 text-[#07101C] dark:text-white">
+        <div className="glass-panel flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold text-[#172B3A] dark:text-white">
           <span className="relative flex h-2 w-2 shrink-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
-          <span className="font-extrabold text-[#07101C] dark:text-white flex items-center gap-1.5 tracking-tight">
+          <span className="font-extrabold text-[#172B3A] dark:text-white flex items-center gap-1.5 tracking-tight">
             <Satellite className="w-4 h-4 text-[#008DA5] dark:text-cyan-300 stroke-[2.5]" />
             {lang === 'kn' ? 'ಕರ್ನಾಟಕ ಉಪಗ್ರಹ ಮೋಡಗಳು' : 'Karnataka Satellite Clouds'}
           </span>
-          <span className="text-[10px] text-slate-800 dark:text-slate-200 border-l-2 border-[#009BB2]/50 dark:border-cyan-400/50 pl-2 font-mono font-bold flex items-center gap-1">
+          <span className="text-[10px] text-slate-800 dark:text-slate-200 border-l border-slate-400/40 dark:border-white/25 pl-2 font-mono font-bold flex items-center gap-1">
             <Clock className="w-3 h-3 text-[#008DA5] dark:text-cyan-300 hidden sm:inline" />
             {lastRefreshedTime}
           </span>

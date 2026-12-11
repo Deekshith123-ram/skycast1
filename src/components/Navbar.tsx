@@ -171,7 +171,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   // Curated prominent Karnataka pills
   const featuredPills: LocationData[] = [
-    KARNATAKA_DEFAULT_LOCATION,
     ALL_KARNATAKA_DISTRICTS.find((d) => d.id === 'tumakuru-ka') || ALL_KARNATAKA_DISTRICTS[0],
     ALL_KARNATAKA_DISTRICTS.find((d) => d.id === 'bengaluru-urban-ka') || ALL_KARNATAKA_DISTRICTS[1],
     ALL_KARNATAKA_DISTRICTS.find((d) => d.id === 'mysuru-ka') || ALL_KARNATAKA_DISTRICTS[3],
@@ -227,9 +226,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center gap-1.5">
                 <span className="font-display text-lg sm:text-xl font-bold text-[#172B3A] dark:text-white tracking-tight">
                   SkyCast<span className="text-[#00AFCB] dark:text-cyan-400">.</span>IN
-                </span>
-                <span className="px-1.5 py-0.2 rounded bg-[#E6F8FA] text-[#007A8E] dark:bg-cyan-950 dark:text-cyan-300 text-[10px] font-mono border border-[#00AFCB]/40 dark:border-cyan-500/30 font-bold">
-                  {lang === 'kn' ? 'ಕರ್ನಾಟಕ ಲೈವ್' : 'KARNATAKA LIVE'}
                 </span>
               </div>
               <p className="text-[10px] text-slate-700 dark:text-slate-300 tracking-wider uppercase font-semibold hidden sm:block">
@@ -396,44 +392,39 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Sparkles className="w-3 h-3" />
             {t.quickPillsLabel}
           </span>
-          {featuredPills.map((loc, idx) => {
+          <button
+            type="button"
+            onClick={handleRequestUserLocation}
+            disabled={isLocating}
+            title={t.detectGPSLocation}
+            className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer flex items-center gap-1.5 ${
+              currentLocation.id.startsWith('detected-locality-') ||
+              currentLocation.id.startsWith('gps-loc-') ||
+              currentLocation.id.startsWith('custom-coords-')
+                ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
+                : 'text-[#007A8E] dark:text-cyan-300 font-semibold'
+            }`}
+          >
+            <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
+            <span>{t.yourLocation}</span>
+          </button>
+          {featuredPills.map((loc) => {
             const isCurrent =
               Math.abs(loc.latitude - currentLocation.latitude) < 0.01 &&
               Math.abs(loc.longitude - currentLocation.longitude) < 0.01;
-            const isYourLocationActive =
-              currentLocation.id.startsWith('detected-locality-') ||
-              currentLocation.id.startsWith('gps-loc-') ||
-              currentLocation.id.startsWith('custom-coords-');
 
             return (
-              <React.Fragment key={loc.id}>
-                <button
-                  onClick={() => onSelectLocation(loc)}
-                  className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer ${
-                    isCurrent
-                      ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
-                      : 'text-slate-800 dark:text-slate-200 font-semibold'
-                  }`}
-                >
-                  {loc.name}
-                </button>
-                {idx === 0 && (
-                  <button
-                    type="button"
-                    onClick={handleRequestUserLocation}
-                    disabled={isLocating}
-                    title={t.detectGPSLocation}
-                    className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer flex items-center gap-1.5 ${
-                      isYourLocationActive
-                        ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
-                        : 'text-[#007A8E] dark:text-cyan-300 font-semibold'
-                    }`}
-                  >
-                    <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
-                    <span>{t.yourLocation}</span>
-                  </button>
-                )}
-              </React.Fragment>
+              <button
+                key={loc.id}
+                onClick={() => onSelectLocation(loc)}
+                className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer ${
+                  isCurrent
+                    ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
+                    : 'text-slate-800 dark:text-slate-200 font-semibold'
+                }`}
+              >
+                {loc.name}
+              </button>
             );
           })}
         </div>

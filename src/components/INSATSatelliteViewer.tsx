@@ -79,19 +79,24 @@ export const INSATSatelliteViewer: React.FC = () => {
 
       {/* Main View Area */}
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
-        {/* Left: Interactive Satellite Frame Display without obscuring glassy filters inside map border */}
+        {/* Left: Interactive Satellite Frame Display without obscuring badges inside the map image */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className="lg:col-span-3 relative rounded-xl overflow-hidden bg-[#030712] border border-cyan-500/20 min-h-[360px] md:min-h-[460px] flex items-center justify-center insat-image-viewport map-interaction-zone backdrop-blur-none"
+          className="lg:col-span-3 flex flex-col rounded-xl overflow-hidden bg-[#030712] border border-cyan-500/20 insat-image-viewport map-interaction-zone backdrop-blur-none"
         >
-          {/* Timestamp and Channel Badge */}
-          <div className="absolute top-3 left-3 z-10 flex items-center gap-2 bg-[#061022]/90 backdrop-blur-md px-2.5 py-1 rounded-lg border border-cyan-500/25 text-[11px] text-cyan-300 font-mono">
-            <Radio className="w-3 h-3 text-cyan-400 animate-pulse" />
-            <span>{selectedProduct.name}</span>
+          {/* Top Bar Above Image (Non-overlapping with IMD Emblem & Timestamp) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#061022] border-b border-cyan-500/20">
+            <div className="flex items-center gap-2 text-[11px] text-cyan-300 font-mono font-semibold">
+              <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse shrink-0" />
+              <span>{selectedProduct.name}</span>
+            </div>
+            <span className="text-[10px] font-mono text-slate-300">
+              {selectedProduct.satellite} • {selectedProduct.channel}
+            </span>
           </div>
 
-          {/* Satellite Image */}
-          <div className="w-full h-full overflow-auto flex items-center justify-center p-2">
+          {/* Unobstructed Satellite Image Viewport */}
+          <div className="w-full min-h-[340px] md:min-h-[440px] overflow-auto flex items-center justify-center p-2">
             {!hasError ? (
               <img
                 key={`${currentImgUrl}-${imgKey}`}
@@ -118,7 +123,7 @@ export const INSATSatelliteViewer: React.FC = () => {
                 <Info className="w-10 h-10 text-cyan-400 mb-3" />
                 <h4 className="text-sm font-semibold text-slate-200">Live IMD Telemetry Feed Updating</h4>
                 <p className="text-xs text-slate-400 mt-1.5">
-                  The direct IMD INSAT server is cycling through satellite passes or enforcing rate limits. The map above continues to stream NASA GIBS and RainViewer observations seamlessly.
+                  The direct IMD INSAT server is cycling through satellite passes or enforcing rate limits. The map above continues to stream EUMETSAT and RainViewer observations seamlessly.
                 </p>
                 <button
                   onClick={handleRefresh}
@@ -130,14 +135,10 @@ export const INSATSatelliteViewer: React.FC = () => {
             )}
           </div>
 
-          {/* Bottom legend inside frame */}
-          <div className="absolute bottom-3 inset-x-3 z-10 flex items-center justify-between pointer-events-none">
-            <div className="pointer-events-auto bg-slate-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg border border-cyan-500/20 text-[10px] text-slate-300 font-mono">
-              Geostationary: 74.0°E Orbital Slot
-            </div>
-            <div className="pointer-events-auto bg-slate-900/85 backdrop-blur-md px-2.5 py-1 rounded-lg border border-cyan-500/20 text-[10px] text-slate-300">
-              Karnataka & Indian Sector
-            </div>
+          {/* Bottom Legend Bar Below Image (Non-overlapping with Longitude Labels) */}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#061022] border-t border-cyan-500/20 text-[10px] text-slate-300">
+            <span className="font-mono">Geostationary: 74.0°E Orbital Slot</span>
+            <span>Karnataka &amp; Indian Sector</span>
           </div>
         </div>
 
