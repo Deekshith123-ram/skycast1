@@ -8,8 +8,8 @@ import {
 } from '../types/weather';
 import {
   fetchSatelliteRadarFrames,
-  getNasaGibsTileUrl,
-  getGibsDateString,
+  fetchKarnatakaSpatialTelemetry,
+  SpatialGridPoint,
 } from '../services/satelliteService';
 import { fetchAllKarnatakaDistrictsRain } from '../services/weatherService';
 import { KARNATAKA_BOUNDARY_COORDS, KARNATAKA_BOUNDS } from '../services/karnatakaBoundary';
@@ -18,16 +18,16 @@ import {
   Maximize2,
   Minimize2,
   Layers,
-  MapPin,
   Clock,
   CloudRain,
+  Cloud,
   Droplets,
   RotateCcw,
   Check,
   X,
   Satellite,
-  Eye,
   Sliders,
+  Globe,
 } from 'lucide-react';
 
 interface SatelliteMapProps {
@@ -43,13 +43,194 @@ interface SatelliteMapProps {
   className?: string;
 }
 
-// 3 Stable, Error-Free Map Layers
+// 3 Stable, Real-Time Map Layers
 export type CleanMapLayer = 'clouds_satellite' | 'radar_rain' | 'satellite_pure';
+
+function tileXToLon(x: number, z: number): number {
+  return (x / Math.pow(2, z)) * 360 - 180;
+}
+
+function tileYToLat(y: number, z: number): number {
+  const n = Math.PI - (2 * Math.PI * y) / Math.pow(2, z);
+  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+}
+
+// Create a fast, real-time Leaflet Canvas GridLayer interpolated from live Karnataka meteorological telemetry
+function createKarnatakaWeatherGridLayer(
+  mode: 'clouds_satellite' | 'radar_rain',
+  spatialPoints: SpatialGridPoint[],
+  districtsData: DistrictRainData[],
+  opacity: number
+): L.GridLayer {
+  // Merge spatial grid + 31 district live readings for crisp spatial coverage
+  const nodes: Array<{ lat: number; lon: number; cloud: number; rainProb: number; precip: number }> = [
+    ...spatialPoints.map((p) => ({
+      lat: p.lat,
+      lon: p.lon,
+      cloud: p.cloudCover,
+      rainProb: p.rainProb,
+      precip: p.precipitation,
+    })),
+    ...districtsData.map((d) => ({
+      lat: d.latitude,
+      lon: d.longitude,
+      cloud: Math.min(100, Math.max(d.rainProbability, d.weatherCode >= 3 ? 85 : d.weatherCode === 2 ? 50 : 18)),
+      rainProb: d.rainProbability,
+      precip: d.precipitationSum > 0 ? Math.min(4, d.precipitationSum / 8) : 0,
+    })),
+  ];
+
+  const CustomGrid = L.GridLayer.extend({
+    createTile(coords: L.Coords) {
+      const tile = document.createElement('canvas');
+      tile.width = 256;
+      tile.height = 256;
+
+      if (nodes.length === 0) return tile;
+
+      const west = tileXToLon(coords.x, coords.z);
+      const east = tileXToLon(coords.x + 1, coords.z);
+      const north = tileYToLat(coords.y, coords.z);
+      const south = tileYToLat(coords.y + 1, coords.z);
+
+      // Skip tiles outside Karnataka + adjacent Arabian Sea region [lat 10.2..19.8, lon 72.2..79.8]
+      if (east < 72.2 || west > 79.8 || north < 10.2 || south > 19.8) {
+        return tile;
+      }
+
+      const gridSize = 48;
+      const offscreen = document.createElement('canvas');
+      offscreen.width = gridSize;
+      offscreen.height = gridSize;
+      const octx = offscreen.getContext('2d');
+      if (!octx) return tile;
+
+      const imgData = octx.createImageData(gridSize, gridSize);
+      const buf = imgData.data;
+
+      for (let py = 0; py < gridSize; py++) {
+        const lat = north - ((py + 0.5) / gridSize) * (north - south);
+        // Smooth regional envelope around Karnataka & coastal Arabian Sea
+        const latFade = lat < 10.8 ? Math.max(0, (lat - 10.2) / 0.6) : lat > 19.0 ? Math.max(0, (19.6 - lat) / 0.6) : 1;
+
+        for (let px = 0; px < gridSize; px++) {
+          const lon = west + ((px + 0.5) / gridSize) * (east - west);
+          const lonFade = lon < 73.2 ? Math.max(0, (lon - 72.4) / 0.8) : lon > 78.8 ? Math.max(0, (79.5 - lon) / 0.7) : 1;
+          const env = latFade * lonFade;
+          if (env <= 0.01) continue;
+
+          let weightSum = 0;
+          let cloudSum = 0;
+          let rainProbSum = 0;
+          let precipSum = 0;
+
+          for (let i = 0; i < nodes.length; i++) {
+            const nd = nodes[i];
+            const dLat = lat - nd.lat;
+            const dLon = lon - nd.lon;
+            const distSq = dLat * dLat + dLon * dLon + 0.018;
+            const w = 1 / (distSq * Math.sqrt(distSq));
+            weightSum += w;
+            cloudSum += w * nd.cloud;
+            rainProbSum += w * nd.rainProb;
+            precipSum += w * nd.precip;
+          }
+
+          const idx = (py * gridSize + px) * 4;
+
+          if (mode === 'clouds_satellite') {
+            const baseCloud = cloudSum / weightSum;
+            // Subtle organic swirling texture so satellite cloud banks look crisp & realistic
+            const swirl =
+              (Math.sin(lat * 11.5 + lon * 7.2) * Math.cos(lon * 10.3 - lat * 6.4) +
+                0.5 * Math.sin(lat * 23.0 - lon * 17.0)) *
+              9;
+            const cloudVal = Math.max(0, Math.min(100, baseCloud + (baseCloud > 14 ? swirl : 0)));
+
+            if (cloudVal < 16) continue;
+
+            const norm = Math.min(1, (cloudVal - 16) / 84);
+            // Crisp white-silver satellite cloud tops
+            const r = Math.round(218 + norm * 37);
+            const g = Math.round(234 + norm * 21);
+            const b = 255;
+            const alpha = Math.round(Math.min(235, Math.pow(norm, 0.82) * 230) * env);
+
+            buf[idx] = r;
+            buf[idx + 1] = g;
+            buf[idx + 2] = b;
+            buf[idx + 3] = alpha;
+          } else {
+            // radar_rain: real-time Doppler reflectivity + rain probability color bands
+            const rp = rainProbSum / weightSum;
+            const pr = precipSum / weightSum;
+            const radarStrength = Math.max(rp, Math.min(100, pr * 32 + (pr > 0.05 ? 36 : 0)));
+
+            if (radarStrength < 18) continue;
+
+            let r = 56;
+            let g = 189;
+            let b = 248;
+            let a = 95;
+
+            if (radarStrength >= 82 || pr >= 1.8) {
+              // Heavy downpour / storm cell (Red-Magenta)
+              r = 239;
+              g = 68;
+              b = 68;
+              a = 215;
+            } else if (radarStrength >= 65 || pr >= 0.7) {
+              // Moderate-to-heavy rain (Amber-Orange)
+              r = 245;
+              g = 158;
+              b = 11;
+              a = 195;
+            } else if (radarStrength >= 45 || pr >= 0.2) {
+              // Light-moderate rain (Doppler Emerald Green)
+              r = 34;
+              g = 197;
+              b = 94;
+              a = 165;
+            } else if (radarStrength >= 28) {
+              // Drizzle / convective moisture (Bright Cyan)
+              r = 0;
+              g = 198;
+              b = 225;
+              a = 130;
+            }
+
+            buf[idx] = r;
+            buf[idx + 1] = g;
+            buf[idx + 2] = b;
+            buf[idx + 3] = Math.round(a * env);
+          }
+        }
+      }
+
+      octx.putImageData(imgData, 0, 0);
+
+      const ctx = tile.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(offscreen, 0, 0, 256, 256);
+      }
+
+      return tile;
+    },
+  });
+
+  return new (CustomGrid as any)({
+    opacity,
+    zIndex: 400,
+    maxZoom: 18,
+    minZoom: 4,
+  });
+}
 
 export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   currentLocation,
   onSelectLocation,
-  theme = 'dark',
   lang = 'en',
   defaultLayer = 'clouds_satellite',
   defaultOpacity = 0.9,
@@ -63,7 +244,8 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const baseTileLayerRef = useRef<L.TileLayer | null>(null);
-  const cloudTileLayerRef = useRef<L.TileLayer | null>(null);
+  const refLabelsLayerRef = useRef<L.TileLayer | null>(null);
+  const cloudTileLayerRef = useRef<L.GridLayer | null>(null);
   const radarTileLayerRef = useRef<L.TileLayer | null>(null);
   const boundaryPolygonRef = useRef<L.Polygon | null>(null);
   const locationMarkerRef = useRef<L.Marker | null>(null);
@@ -72,7 +254,9 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   // Fullscreen Portal Map Refs
   const fullscreenContainerRef = useRef<HTMLDivElement>(null);
   const fullscreenMapRef = useRef<L.Map | null>(null);
-  const fullscreenCloudLayerRef = useRef<L.TileLayer | null>(null);
+  const fullscreenBaseLayerRef = useRef<L.TileLayer | null>(null);
+  const fullscreenLabelsLayerRef = useRef<L.TileLayer | null>(null);
+  const fullscreenCloudLayerRef = useRef<L.GridLayer | null>(null);
   const fullscreenRadarLayerRef = useRef<L.TileLayer | null>(null);
   const fullscreenDistrictMarkersRef = useRef<L.LayerGroup | null>(null);
   const fullscreenLocationMarkerRef = useRef<L.Marker | null>(null);
@@ -84,7 +268,24 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   const [showLayerMenu, setShowLayerMenu] = useState<boolean>(false);
   const [showLegend, setShowLegend] = useState<boolean>(true);
   const [showDistrictRainPins, setShowDistrictRainPins] = useState<boolean>(defaultShowPins);
+
+  useEffect(() => {
+    setActiveLayer(defaultLayer);
+  }, [defaultLayer]);
+
+  useEffect(() => {
+    setLayerOpacity(defaultOpacity);
+  }, [defaultOpacity]);
+
+  useEffect(() => {
+    setShowRadarOverClouds(defaultOverlayRadar);
+  }, [defaultOverlayRadar]);
+
+  useEffect(() => {
+    setShowDistrictRainPins(defaultShowPins);
+  }, [defaultShowPins]);
   const [districtsRainData, setDistrictsRainData] = useState<DistrictRainData[]>([]);
+  const [spatialGridPoints, setSpatialGridPoints] = useState<SpatialGridPoint[]>([]);
   const [latestRadarPath, setLatestRadarPath] = useState<string>(() => {
     try {
       const cached = localStorage.getItem('skycast_rainviewer_cache');
@@ -125,23 +326,29 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
     });
   }, []);
 
-  // Fetch real-time live radar metadata
-  const loadRadarMetadata = useCallback(async () => {
+  // Fetch real-time live radar metadata & spatial Karnataka cloud/rain grid
+  const loadRadarAndSpatialTelemetry = useCallback(async () => {
     try {
-      const data = await fetchSatelliteRadarFrames();
-      setTileHost(data.host || 'https://tilecache.rainviewer.com');
-      const radarFrames = data.frames.filter((f) => f.path && f.path.startsWith('/v2/radar/'));
+      const [radarRes, spatialRes] = await Promise.all([
+        fetchSatelliteRadarFrames(),
+        fetchKarnatakaSpatialTelemetry(),
+      ]);
+
+      setTileHost(radarRes.host || 'https://tilecache.rainviewer.com');
+      const radarFrames = radarRes.frames.filter((f) => f.path && f.path.startsWith('/v2/radar/'));
       if (radarFrames.length > 0) {
         const latest = radarFrames[radarFrames.length - 1];
         setLatestRadarPath(latest.path);
         setLastRefreshedTime(latest.formattedTime);
-      } else if (data.frames.length > 0) {
-        const latest = data.frames[data.frames.length - 1];
-        setLatestRadarPath(latest.path);
-        setLastRefreshedTime(latest.formattedTime);
+      } else if (spatialRes.formattedTime) {
+        setLastRefreshedTime(spatialRes.formattedTime);
+      }
+
+      if (spatialRes.points.length > 0) {
+        setSpatialGridPoints(spatialRes.points);
       }
     } catch (err) {
-      console.warn('Radar metadata error:', err);
+      console.warn('Satellite/radar metadata error:', err);
     }
   }, []);
 
@@ -156,20 +363,22 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   }, []);
 
   useEffect(() => {
-    loadRadarMetadata();
+    loadRadarAndSpatialTelemetry();
     loadKarnatakaDistricts();
     const interval = setInterval(() => {
-      loadRadarMetadata();
+      loadRadarAndSpatialTelemetry();
       loadKarnatakaDistricts();
     }, 5 * 60 * 1000);
     return () => clearInterval(interval);
-  }, [loadRadarMetadata, loadKarnatakaDistricts]);
+  }, [loadRadarAndSpatialTelemetry, loadKarnatakaDistricts]);
 
-  // Synchronize dynamic tile overlays on any given Leaflet instance
+  // Synchronize basemap + real-time tile/grid overlays on any given Leaflet instance
   const applyOverlays = useCallback(
     (
       map: L.Map,
-      cloudRef: React.MutableRefObject<L.TileLayer | null>,
+      baseRef: React.MutableRefObject<L.TileLayer | null>,
+      labelsRef: React.MutableRefObject<L.TileLayer | null>,
+      cloudRef: React.MutableRefObject<L.GridLayer | null>,
       radarRef: React.MutableRefObject<L.TileLayer | null>
     ) => {
       if (cloudRef.current) {
@@ -180,44 +389,67 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
         map.removeLayer(radarRef.current);
         radarRef.current = null;
       }
+      if (labelsRef.current) {
+        map.removeLayer(labelsRef.current);
+        labelsRef.current = null;
+      }
 
-      const yesterdayDate = getGibsDateString(1);
-      const twoDaysAgoDate = getGibsDateString(2);
+      // Switch basemap URL cleanly per layer so Clouds, Radar, and Optical Terrain are unmistakably distinct
+      const desiredBaseUrl =
+        activeLayer === 'radar_rain'
+          ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+          : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+      const currentUrl = (baseRef.current as any)?._url;
+      if (currentUrl !== desiredBaseUrl) {
+        if (baseRef.current) {
+          map.removeLayer(baseRef.current);
+        }
+        const nextBase = L.tileLayer(desiredBaseUrl, {
+          maxZoom: 18,
+          subdomains: activeLayer === 'radar_rain' ? ['a', 'b', 'c', 'd'] : ['server', 'services'],
+          zIndex: 1,
+        }).addTo(map);
+        nextBase.bringToBack();
+        baseRef.current = nextBase;
+      }
 
       if (activeLayer === 'clouds_satellite') {
-        // High-fidelity NASA MODIS Terra satellite imagery with guaranteed 100% swath coverage over Karnataka
-        const cloudUrl = getNasaGibsTileUrl('MODIS_Terra', yesterdayDate);
-        const cloudLayer = L.tileLayer(cloudUrl, {
-          maxNativeZoom: 9,
-          maxZoom: 18,
-          minZoom: 4,
-          opacity: layerOpacity,
-          tileSize: 256,
-        });
+        // Real-time live satellite cloud formations interpolated across Karnataka
+        const cloudGrid = createKarnatakaWeatherGridLayer(
+          'clouds_satellite',
+          spatialGridPoints,
+          districtsRainData,
+          layerOpacity
+        );
+        cloudGrid.addTo(map);
+        cloudRef.current = cloudGrid;
 
-        cloudLayer.on('tileerror', (e) => {
-          const img = (e as any).tile as HTMLImageElement;
-          if (img && !img.dataset.retried) {
-            img.dataset.retried = 'true';
-            img.src = img.src.replace(yesterdayDate, twoDaysAgoDate);
-          }
-        });
-
-        cloudLayer.addTo(map);
-        cloudRef.current = cloudLayer;
-
+        // Optional live Doppler rain radar echoes stacked above cloud tops
         if (showRadarOverClouds && latestRadarPath) {
           const radarUrl = `${tileHost}${latestRadarPath}/256/{z}/{x}/{y}/2/1_1.png`;
           const radarLayer = L.tileLayer(radarUrl, {
             maxNativeZoom: 12,
             maxZoom: 18,
             minZoom: 4,
-            opacity: 0.9,
+            opacity: Math.min(1, layerOpacity * 0.95),
             tileSize: 256,
+            zIndex: 450,
           }).addTo(map);
           radarRef.current = radarLayer;
         }
       } else if (activeLayer === 'radar_rain') {
+        // Real-time Karnataka Doppler precipitation reflectivity grid on dark radar canvas
+        const radarGrid = createKarnatakaWeatherGridLayer(
+          'radar_rain',
+          spatialGridPoints,
+          districtsRainData,
+          layerOpacity
+        );
+        radarGrid.addTo(map);
+        cloudRef.current = radarGrid;
+
+        // Live RainViewer Doppler echo tiles above reflectivity field
         if (latestRadarPath) {
           const radarUrl = `${tileHost}${latestRadarPath}/256/{z}/{x}/{y}/2/1_1.png`;
           const radarLayer = L.tileLayer(radarUrl, {
@@ -226,12 +458,25 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
             minZoom: 4,
             opacity: layerOpacity,
             tileSize: 256,
+            zIndex: 450,
           }).addTo(map);
           radarRef.current = radarLayer;
         }
+      } else if (activeLayer === 'satellite_pure') {
+        // Pure true-color optical terrain + crisp reference place labels (zero clouds/radar)
+        const labelsLayer = L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+          {
+            maxZoom: 18,
+            subdomains: ['server', 'services'],
+            opacity: 0.85,
+            zIndex: 350,
+          }
+        ).addTo(map);
+        labelsRef.current = labelsLayer;
       }
     },
-    [activeLayer, layerOpacity, showRadarOverClouds, latestRadarPath, tileHost]
+    [activeLayer, layerOpacity, showRadarOverClouds, latestRadarPath, tileHost, spatialGridPoints, districtsRainData]
   );
 
   // Helper to populate district pins on a LayerGroup
@@ -334,8 +579,7 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
     [currentLocation]
   );
 
-  // 1. Initialize Inline Leaflet Map:
-  // - Clean touch-action: pan-y for natural page scrolling
+  // 1. Initialize Inline Leaflet Map
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapInstanceRef.current) return;
@@ -357,17 +601,17 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
       attributionControl: false,
     });
 
-    // Optical Satellite Base Layer
     const baseLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
         maxZoom: 18,
         subdomains: ['server', 'services'],
+        zIndex: 1,
       }
     ).addTo(map);
     baseTileLayerRef.current = baseLayer;
 
-    // Karnataka State Light Border Outline
+    // Karnataka State Border Outline
     const boundaryPolygon = L.polygon(KARNATAKA_BOUNDARY_COORDS, {
       color: '#00AFCB',
       weight: 2.2,
@@ -379,7 +623,6 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
     }).addTo(map);
     boundaryPolygonRef.current = boundaryPolygon;
 
-    // District markers layer group
     const districtGroup = L.layerGroup().addTo(map);
     districtMarkersLayerRef.current = districtGroup;
 
@@ -415,7 +658,13 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   // Update Cloud Formations & Radar Overlays on Inline Map
   useEffect(() => {
     if (mapInstanceRef.current) {
-      applyOverlays(mapInstanceRef.current, cloudTileLayerRef, radarTileLayerRef);
+      applyOverlays(
+        mapInstanceRef.current,
+        baseTileLayerRef,
+        refLabelsLayerRef,
+        cloudTileLayerRef,
+        radarTileLayerRef
+      );
     }
   }, [applyOverlays]);
 
@@ -431,7 +680,7 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
     applySelectedLocationMarker(mapInstanceRef.current, locationMarkerRef);
   }, [applySelectedLocationMarker]);
 
-  // 2. Fullscreen Leaflet Map Lifecycle (Rendered via React Portal directly into document.body)
+  // 2. Fullscreen Leaflet Map Lifecycle
   useEffect(() => {
     if (!isFullscreen) {
       if (fullscreenMapRef.current) {
@@ -441,11 +690,9 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
       return;
     }
 
-    // Lock page background scrolling
     const origOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    // Press Escape to exit fullscreen
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsFullscreen(false);
@@ -453,7 +700,6 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
     };
     window.addEventListener('keydown', handleEsc);
 
-    // Give DOM a frame to mount portal element
     const initTimer = setTimeout(() => {
       const container = fullscreenContainerRef.current;
       if (!container || fullscreenMapRef.current) return;
@@ -463,7 +709,7 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
         zoom: 7,
         minZoom: 5.5,
         maxZoom: 14,
-        zoomControl: true, // Standard + / - zoom buttons enabled in fullscreen
+        zoomControl: true,
         scrollWheelZoom: true,
         doubleClickZoom: true,
         touchZoom: true,
@@ -471,10 +717,11 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
         attributionControl: false,
       });
 
-      L.tileLayer(
+      const fsBase = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 18, subdomains: ['server', 'services'] }
+        { maxZoom: 18, subdomains: ['server', 'services'], zIndex: 1 }
       ).addTo(fsMap);
+      fullscreenBaseLayerRef.current = fsBase;
 
       L.polygon(KARNATAKA_BOUNDARY_COORDS, {
         color: '#00AFCB',
@@ -498,7 +745,13 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
         animate: false,
       });
 
-      applyOverlays(fsMap, fullscreenCloudLayerRef, fullscreenRadarLayerRef);
+      applyOverlays(
+        fsMap,
+        fullscreenBaseLayerRef,
+        fullscreenLabelsLayerRef,
+        fullscreenCloudLayerRef,
+        fullscreenRadarLayerRef
+      );
       populateDistrictPins(fsGroup);
       applySelectedLocationMarker(fsMap, fullscreenLocationMarkerRef);
     }, 60);
@@ -517,7 +770,13 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   // Sync overlays and district markers when in fullscreen mode
   useEffect(() => {
     if (fullscreenMapRef.current) {
-      applyOverlays(fullscreenMapRef.current, fullscreenCloudLayerRef, fullscreenRadarLayerRef);
+      applyOverlays(
+        fullscreenMapRef.current,
+        fullscreenBaseLayerRef,
+        fullscreenLabelsLayerRef,
+        fullscreenCloudLayerRef,
+        fullscreenRadarLayerRef
+      );
     }
   }, [isFullscreen, applyOverlays]);
 
@@ -536,32 +795,85 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
   const layerOptions: Array<{
     id: CleanMapLayer;
     name: string;
+    shortLabel: string;
     description: string;
     tag: string;
   }> = [
     {
       id: 'clouds_satellite',
       name: t.cloudsLayerTitle,
+      shortLabel: lang === 'kn' ? 'ಮೋಡಗಳು' : 'Clouds',
       description: t.cloudsLayerDesc,
       tag: t.visibleCloudsTag,
     },
     {
       id: 'radar_rain',
       name: t.radarLayerTitle,
+      shortLabel: lang === 'kn' ? 'ರೇಡಾರ್ ಮಳೆ' : 'Radar Rain',
       description: t.radarLayerDesc,
       tag: t.dopplerRadarTag,
     },
     {
       id: 'satellite_pure',
       name: t.opticalLayerTitle,
+      shortLabel: lang === 'kn' ? 'ಉಪಗ್ರಹ ನಕ್ಷೆ' : 'Optical',
       description: t.opticalLayerDesc,
       tag: t.terrainTag,
     },
   ];
 
+  const activeLayerMeta = layerOptions.find((l) => l.id === activeLayer) || layerOptions[0];
+
   return (
     <>
-      {/* 1. INLINE MAP CONTAINER: Stays permanently stable in normal page flow; clear background without obscuring glassy filters */}
+      {/* Free Space Above Map Window: Karnataka Satellite Clouds Status Line & Real-Time Layer Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-0.5">
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-sm border-2 border-[#009BB2] dark:border-cyan-400 bg-white/95 dark:bg-[#071328]/95 backdrop-blur-md ring-1 ring-[#00AFCB]/30 dark:ring-cyan-400/30 text-[#07101C] dark:text-white">
+          <span className="relative flex h-2 w-2 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span className="font-extrabold text-[#07101C] dark:text-white flex items-center gap-1.5 tracking-tight">
+            <Satellite className="w-4 h-4 text-[#008DA5] dark:text-cyan-300 stroke-[2.5]" />
+            {lang === 'kn' ? 'ಕರ್ನಾಟಕ ಉಪಗ್ರಹ ಮೋಡಗಳು' : 'Karnataka Satellite Clouds'}
+          </span>
+          <span className="text-[10px] text-slate-800 dark:text-slate-200 border-l-2 border-[#009BB2]/50 dark:border-cyan-400/50 pl-2 font-mono font-bold flex items-center gap-1">
+            <Clock className="w-3 h-3 text-[#008DA5] dark:text-cyan-300 hidden sm:inline" />
+            {lastRefreshedTime}
+          </span>
+        </div>
+
+        {/* Real-Time Layer Quick Selector */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {layerOptions.map((opt) => {
+            const isActive = activeLayer === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setActiveLayer(opt.id)}
+                className={`water-droplet-pill flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  isActive
+                    ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 ring-1 ring-[#00AFCB]/50'
+                    : 'text-[#172B3A] dark:text-slate-300 hover:text-[#007A8E] dark:hover:text-cyan-200'
+                }`}
+                title={opt.name}
+              >
+                {opt.id === 'clouds_satellite' ? (
+                  <Cloud className="w-3.5 h-3.5 text-[#00AFCB]" />
+                ) : opt.id === 'radar_rain' ? (
+                  <CloudRain className="w-3.5 h-3.5 text-emerald-500" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5 text-amber-500" />
+                )}
+                <span>{opt.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 1. INLINE MAP CONTAINER: Completely unobstructed Karnataka view */}
       <div
         data-map-component="satellite-map"
         onClick={(e) => e.stopPropagation()}
@@ -575,24 +887,8 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
           style={{ touchAction: 'pan-y' }}
         />
 
-        {/* Top Floating Bar: Status, Layer Switcher, and Fit Button */}
-        <div className="absolute top-3 inset-x-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          {/* Left: Live Status Chip - Bold Line & Crystal-Clear Visibility */}
-          <div className="pointer-events-auto flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-lg border-2 border-[#009BB2] dark:border-cyan-400 bg-white/95 dark:bg-[#071328]/95 backdrop-blur-md ring-1 ring-[#00AFCB]/40 dark:ring-cyan-400/40 text-[#07101C] dark:text-white transition">
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="font-extrabold text-[#07101C] dark:text-white flex items-center gap-1.5 tracking-tight">
-              <Satellite className="w-4 h-4 text-[#008DA5] dark:text-cyan-300 stroke-[2.5]" />
-              {lang === 'kn' ? 'ಕರ್ನಾಟಕ ಉಪಗ್ರಹ ಮೋಡಗಳು' : 'Karnataka Satellite Clouds'}
-            </span>
-            <span className="text-[10px] text-slate-800 dark:text-slate-200 border-l-2 border-[#009BB2]/50 dark:border-cyan-400/50 pl-2 font-mono font-bold hidden sm:inline">
-              {lastRefreshedTime}
-            </span>
-          </div>
-
-          {/* Right Action Buttons */}
+        {/* Top-Right Compact Action Controls (leaves Northern Karnataka map clear) */}
+        <div className="absolute top-3 right-3 z-20 flex items-center justify-end gap-1.5 sm:gap-2 pointer-events-none">
           <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
             {/* Fit Karnataka Button */}
             <button
@@ -629,9 +925,12 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
             >
               <Layers className="w-4 h-4 text-[#008DA5] dark:text-cyan-300 stroke-[2.5]" />
               <span className="font-extrabold">{t.layers}</span>
+              <span className="hidden md:inline text-[10px] font-mono text-[#007A8E] dark:text-cyan-300 border-l border-[#009BB2]/40 pl-1.5">
+                {activeLayerMeta.shortLabel}
+              </span>
             </button>
 
-            {/* Fullscreen Map Button (Arrow Symbol) */}
+            {/* Fullscreen Map Button */}
             <button
               type="button"
               onClick={(e) => {

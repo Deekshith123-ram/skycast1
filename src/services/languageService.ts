@@ -285,11 +285,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     listening: 'Listening to your voice...',
     speaking: 'Speaking response...',
     tapToSpeak: 'Tap to speak',
-    aiDisclaimer: 'Powered by Gemini 3.8 Flash • Real-time SkyCast Grounded',
-    samplePrompt1: 'Which Karnataka districts have high rain today?',
-    samplePrompt2: 'Current weather condition & rain chance here?',
-    samplePrompt3: 'How are the monsoon clouds moving across Karnataka?',
-    samplePrompt4: 'Will it rain in Bengaluru or Tumakuru this evening?',
+    aiDisclaimer: 'Live Meteorological AI • Real-time SkyCast Grounded',
+    samplePrompt1: 'Will it rain here tomorrow or in the next 5 days?',
+    samplePrompt2: 'What is the weather and rain outlook in Udupi & Kodagu?',
+    samplePrompt3: 'How are wind, UV index, and cloud movement looking today?',
+    samplePrompt4: 'Which Karnataka districts expect heavy rain this week?',
 
     // Hyperlocal, Village & Nearby Area Translations
     nearbyVillagesTitle: 'Nearby Villages & Localities',

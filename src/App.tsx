@@ -580,8 +580,8 @@ export default function App() {
         )}
 
         {/* D. Karnataka Satellite Cloud and Doppler Precipitation Tracker */}
-        <section className="!mt-0.5 sm:!mt-1 space-y-0.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 px-1 pb-0.5">
+        <section className="!mt-1 sm:!mt-2 space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-1">
             <h2 className="font-display text-base sm:text-lg font-bold text-[#172B3A] dark:text-white flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#00AFCB] animate-ping"></span>
               {t.satelliteMapTitle}

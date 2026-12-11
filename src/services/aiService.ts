@@ -16,25 +16,42 @@ export interface AIContextPayload {
     feelsLike: number;
     condition: string;
     rainChance: number;
+    precipitation?: number;
     humidity: number;
     windSpeed: number;
+    windDirection?: number;
+    windGusts?: number;
     pressure: number;
     uvIndex?: number;
     cloudCover?: number;
     visibility?: number;
+    dewPoint?: number;
   };
   dailyForecastSummary?: Array<{
     date: string;
+    dayName?: string;
+    formattedDate?: string;
     condition: string;
     tempMax: number;
     tempMin: number;
     rainProb: number;
+    precipitationSum?: number;
+    windSpeedMax?: number;
+    uvIndexMax?: number;
+    sunrise?: string;
+    sunset?: string;
   }>;
   hourlyForecastSummary?: Array<{
     time: string;
+    formattedTime?: string;
     temp: number;
+    feelsLike?: number;
     rainProb: number;
+    precipitation?: number;
     condition: string;
+    windSpeed?: number;
+    humidity?: number;
+    cloudCover?: number;
   }>;
   districtsRain?: DistrictRainData[];
   alerts?: WeatherAlert[];
@@ -51,7 +68,6 @@ export interface ChatResponse {
 function isOffTopicQuery(query: string): boolean {
   const clean = query.trim().toLowerCase();
 
-  // 1. Math expressions & arithmetic
   if (
     /\b(\d+\s*[\+\-\*\/xX×÷%]\s*\d+|what\s+is\s+\d+|calculate|solve|square\s+root|math|arithmetic|algebra)\b/i.test(
       clean
@@ -60,14 +76,15 @@ function isOffTopicQuery(query: string): boolean {
     return true;
   }
 
-  // 2. Weather terms whitelist
   const weatherTerms = [
     'weather', 'rain', 'raining', 'rainfall', 'precip', 'precipitation', 'climate', 'temp',
     'temperature', 'cloud', 'clouds', 'satellite', 'radar', 'monsoon', 'humidity', 'wind',
     'breeze', 'gust', 'storm', 'cyclone', 'thunder', 'lightning', 'forecast', 'uv', 'sun',
     'sunny', 'heat', 'cold', 'chill', 'fog', 'mist', 'skycast', 'pressure', 'barometer',
     'hpa', 'atmosphere', 'atmospheric', 'air quality', 'aqi', 'insat', 'karnataka',
-    'district', 'districts', 'bengaluru', 'bangalore', 'tumakuru', 'tumkur', 'mysuru',
+    'district', 'districts', 'locality', 'village', 'town', 'taluk', 'tomorrow', 'tonight',
+    'today', 'week', 'weekend', 'morning', 'afternoon', 'evening', 'night', 'hourly', 'daily',
+    'future', 'expect', 'expected', 'bengaluru', 'bangalore', 'tumakuru', 'tumkur', 'mysuru',
     'mysore', 'udupi', 'mangaluru', 'mangalore', 'shivamogga', 'shimoga', 'belagavi',
     'belgaum', 'dharwad', 'hubballi', 'hubli', 'kalaburagi', 'gulbarga', 'ballari',
     'bellary', 'dakshina kannada', 'uttara kannada', 'kodagu', 'madikeri', 'chikkamagaluru',
@@ -75,7 +92,7 @@ function isOffTopicQuery(query: string): boolean {
     'vijayapura', 'bijapur', 'bidar', 'gadag', 'haveri', 'yadgir', 'ramanagara',
     'chikkaballapura', 'chitradurga', 'davanagere', 'vijayanagara', 'ಹವಾಮಾನ', 'ಮಳೆ',
     'ಬಿಸಿಲು', 'ಮೋಡ', 'ಗಾಳಿ', 'ತಾಪಮಾನ', 'ಚಳಿ', 'ಗುಡುಗು', 'ಮಿಂಚು', 'ಆರ್ದ್ರತೆ',
-    'ಮಾನ್ಸೂನ್', 'ಮುನ್ಸೂಚನೆ', 'ಉಪಗ್ರಹ', 'ರೇಡಾರ್', 'ಜಿಲ್ಲೆ', 'ಕರ್ನಾಟಕ', 'havaamana', 'male', 'bisilu', 'moda'
+    'ಮಾನ್ಸೂನ್', 'ಮುನ್ಸೂಚನೆ', 'ಉಪಗ್ರಹ', 'ರೇಡಾರ್', 'ಜಿಲ್ಲೆ', 'ಕರ್ನಾಟಕ', 'ನಾಳೆ', 'havaamana', 'male', 'bisilu', 'moda'
   ];
 
   if (weatherTerms.some((term) => clean.includes(term))) return false;
@@ -92,12 +109,13 @@ function isOffTopicQuery(query: string): boolean {
   return false;
 }
 
-// Generate rich grounded meteorological fallback on client
+// Intent-aware client fallback grounded in live telemetry (used only if backend is unreachable)
 function generateClientFallbackReply(
   userQuery: string,
   preferredLang: 'auto' | Language,
   context: AIContextPayload
 ): ChatResponse {
+  const clean = userQuery.trim().toLowerCase();
   const isKn =
     preferredLang === 'kn' ||
     /[\u0C80-\u0CFF]/.test(userQuery) ||
@@ -105,8 +123,8 @@ function generateClientFallbackReply(
 
   if (isOffTopicQuery(userQuery)) {
     const refusalReply = isKn
-      ? `ನಮಸ್ಕಾರ! ನಾನು **ಸ್ಕೈಕಾಸ್ಟ್ ಅನಾಮಧೇಯ ಹವಾಮಾನ ಸಹಾಯಕ (SkyCast Anonymous Weather AI)**.\n\nನಾನು ಸಂಪೂರ್ಣವಾಗಿ ಅನಾಮಧೇಯವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತೇನೆ ಮತ್ತು ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ, ಮಳೆಯ ಸಂಭವನೀಯತೆ, ಮೋಡಗಳ ಚಲನೆ, ತಾಪಮಾನ ಹಾಗೂ ಸ್ಕೈಕಾಸ್ಟ್ ನಕ್ಷೆಗಳಿಗೆ ಮಾತ್ರ ನಿಖರ ಮತ್ತು ಖಚಿತ ಉತ್ತರಗಳನ್ನು ನೀಡಲು ತರಬೇತಿ ಪಡೆದಿದ್ದೇನೆ.\n\nಗಣಿತ, ಕೋಡಿಂಗ್, ಮನರಂಜನೆ ಅಥವಾ ಇತರ ಸಾಮಾನ್ಯ ವಿಷಯಗಳಿಗೆ ಉತ್ತರಿಸಲು ನನಗೆ ಸಾಧ್ಯವಿಲ್ಲ. ಕರ್ನಾಟಕದ ಯಾವುದೇ ಜಿಲ್ಲೆ ಅಥವಾ ಸ್ಥಳೀಯ ಪ್ರದೇಶದ ಹವಾಮಾನದ ಬಗ್ಗೆ ದಯವಿಟ್ಟು ಕೇಳಿ!`
-      : `Hello! I am **SkyCast Anonymous Weather AI**, your privacy-first meteorological assistant.\n\nI operate 100% anonymously with zero personal data collection, and I am trained strictly to provide definite, accurate weather forecasts, precipitation probabilities, satellite cloud data, and Karnataka telemetry.\n\nI cannot assist with general mathematics, coding, entertainment, or non-weather topics. Please ask any question about current weather, rainfall, or forecasts for any Karnataka district or locality!`;
+      ? `ನಮಸ್ಕಾರ! ನಾನು **ಸ್ಕೈಕಾಸ್ಟ್ ಹವಾಮಾನ ಎಐ (SkyCast Weather AI)**.\n\nಕರ್ನಾಟಕದ ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು, ಪಟ್ಟಣಗಳು ಮತ್ತು ಗ್ರಾಮಗಳ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ, ಮುಂದಿನ ಮಳೆ ನಿರೀಕ್ಷೆ, ಮೋಡಗಳ ಚಲನೆ ಹಾಗೂ ತಾಪಮಾನದ ಬಗ್ಗೆ ಮಾತ್ರ ನಿಖರ ಉತ್ತರಗಳನ್ನು ನೀಡಲು ನಾನು ಸಿದ್ಧನಿದ್ದೇನೆ.\n\nದಯವಿಟ್ಟು ಹವಾಮಾನದ ಬಗ್ಗೆ ಕೇಳಿ!`
+      : `Hello! I am **SkyCast Weather AI**, trained strictly to provide weather forecasts, future rain expectations, satellite cloud updates, and locality weather across Karnataka.\n\nI cannot assist with mathematics, coding, or non-weather topics. Please ask any question about weather or rainfall for any Karnataka district or locality!`;
 
     return {
       reply: refusalReply,
@@ -119,76 +137,104 @@ function generateClientFallbackReply(
   const temp = context?.currentWeather?.temperature ?? 27;
   const feelsLike = context?.currentWeather?.feelsLike ?? temp;
   const condition = context?.currentWeather?.condition ?? 'Partly Cloudy';
-  const rainChance = context?.currentWeather?.rainChance ?? 40;
-  const humidity = context?.currentWeather?.humidity ?? 65;
-  const windSpeed = context?.currentWeather?.windSpeed ?? 14;
+  const rainChance = context?.currentWeather?.rainChance ?? 25;
+  const humidity = context?.currentWeather?.humidity ?? 60;
+  const windSpeed = context?.currentWeather?.windSpeed ?? 12;
   const pressure = context?.currentWeather?.pressure ?? 1012;
   const uvIndex = context?.currentWeather?.uvIndex ?? 6;
+  const cloudCover = context?.currentWeather?.cloudCover ?? 35;
 
-  const rainVerdictEn =
-    rainChance >= 60
-      ? `High Precipitation Risk (${rainChance}%) — Scattered to heavy rain expected.`
-      : rainChance >= 30
-      ? `Moderate Rain Risk (${rainChance}%) — Isolated showers possible.`
-      : `Definite Dry & Clear Weather (${rainChance}% rain chance) — No significant precipitation expected.`;
+  const daily = context?.dailyForecastSummary || [];
+  const hourly = context?.hourlyForecastSummary || [];
+  const districts = context?.districtsRain || [];
 
-  const rainVerdictKn =
-    rainChance >= 60
-      ? `ಹೆಚ್ಚಿನ ಮಳೆ ಸಂಭವನೀಯತೆ (${rainChance}%) — ಸಾಧಾರಣದಿಂದ ಭಾರಿ ಮಳೆಯಾಗುವ ಸಾಧ್ಯತೆ.`
-      : rainChance >= 30
-      ? `ಮಧ್ಯಮ ಮಳೆ ಸಂಭವನೀಯತೆ (${rainChance}%) — ಅಲ್ಲಲ್ಲಿ ತುಂತುರು ಮಳೆ ಸಾಧ್ಯತೆ.`
-      : `ಖಚಿತ ಒಣ ಮತ್ತು ಸ್ಪಷ್ಟ ಹವಾಮಾನ (${rainChance}% ಮಳೆ ಸಾಧ್ಯತೆ) — ಮಳೆಯಾಗುವ ಸಾಧ್ಯತೆ ತೀರಾ ಕಡಿಮೆ.`;
-
-  const highRainDistrictsKn = Array.isArray(context?.districtsRain)
-    ? context.districtsRain
-        .filter((d: any) => d.rainProbability >= 50)
-        .map((d: any) => `${d.name} (${d.rainProbability}% ಮಳೆ, ${d.temp ?? 27}°C)`)
-        .slice(0, 5)
-    : ['Udupi (75% ಮಳೆ, 28°C)', 'Dakshina Kannada (70% ಮಳೆ, 29°C)', 'Uttara Kannada (65% ಮಳೆ, 28°C)', 'Shivamogga (55% ಮಳೆ, 26°C)'];
-
-  const highRainDistrictsEn = Array.isArray(context?.districtsRain)
-    ? context.districtsRain
-        .filter((d: any) => d.rainProbability >= 50)
-        .map((d: any) => `${d.name} (${d.rainProbability}% rain chance, ${d.temp ?? 27}°C)`)
-        .slice(0, 5)
-    : ['Udupi (75% rain, 28°C)', 'Dakshina Kannada (70% rain, 29°C)', 'Uttara Kannada (65% rain, 28°C)', 'Shivamogga (55% rain, 26°C)'];
-
-  if (isKn) {
-    const reply =
-      `**ಸ್ಕೈಕಾಸ್ಟ್ ಅನಾಮಧೇಯ ನಿಖರ ಹವಾಮಾನ ವರದಿ (${locName}):**\n` +
-      `• **ಖಚಿತ ಮುನ್ಸೂಚನೆ:** ${rainVerdictKn}\n` +
-      `• **ಪ್ರಸ್ತುತ ತಾಪಮಾನ:** **${temp}°C** (ಅನುಭವ: ${feelsLike}°C) — ${condition}\n` +
-      `• **ಮಳೆ ಸಂಭವನೀಯತೆ:** **${rainChance}%** | **ಆರ್ದ್ರತೆ:** **${humidity}%**\n` +
-      `• **ಗಾಳಿಯ ವೇಗ:** **${windSpeed} km/h** | **ವಾತಾವರಣದ ಒತ್ತಡ:** **${pressure} hPa** | **UV ಸೂಚ್ಯಂಕ:** **${uvIndex}**\n\n` +
-      `**ಕರ್ನಾಟಕದಲ್ಲಿ ಮಳೆಯ ಹೆಚ್ಚಿನ ಸಾಧ್ಯತೆಯಿರುವ ಜಿಲ್ಲೆಗಳು:**\n` +
-      (highRainDistrictsKn.length > 0
-        ? highRainDistrictsKn.map((d) => `• ${d}`).join('\n')
-        : `• ಸದ್ಯಕ್ಕೆ ಬಹುತೇಕ ಜಿಲ್ಲೆಗಳಲ್ಲಿ ಸಾಧಾರಣ ಅಥವಾ ಒಣ ಹವಾಮಾನವಿದೆ.`) +
-      `\n\n*(ಗಮನಿಸಿ: ನಿಮ್ಮ ಎಲ್ಲಾ ಪ್ರಶ್ನೆಗಳು 100% ಅನಾಮಧೇಯ ಮತ್ತು ಖಾಸಗಿಯಾಗಿವೆ. ಯಾವುದೇ ವೈಯಕ್ತಿಕ ವಿವರ ಸಂಗ್ರಹವಾಗುವುದಿಲ್ಲ.)*`;
-
-    return {
-      reply,
-      model: 'skycast-grounded-telemetry',
-      detectedLanguage: 'kn',
-    };
+  // 1. Mentioned district check
+  const mentionedDistrict = districts.find(
+    (d) =>
+      clean.includes(d.name.toLowerCase().split(' ')[0]) ||
+      clean.includes(d.district.toLowerCase())
+  );
+  if (mentionedDistrict && !clean.includes(locName.toLowerCase())) {
+    const reply = isKn
+      ? `**${mentionedDistrict.name} (${mentionedDistrict.region}) — ಹವಾಮಾನ ಮತ್ತು ಮಳೆ ವರದಿ:**\n` +
+        `• **ಮಳೆ ಸಂಭವನೀಯತೆ:** **${mentionedDistrict.rainProbability}%** (${mentionedDistrict.precipitationSum ?? 0} mm)\n` +
+        `• **ತಾಪಮಾನ:** **${mentionedDistrict.temp ?? 27}°C** (ಗರಿಷ್ಠ ${mentionedDistrict.tempMax}°C / ಕನಿಷ್ಠ ${mentionedDistrict.tempMin}°C) — ${mentionedDistrict.weatherDescription}`
+      : `**${mentionedDistrict.name} (${mentionedDistrict.region}) — Live Weather & Rain Status:**\n` +
+        `• **Rain Probability:** **${mentionedDistrict.rainProbability}%** (${mentionedDistrict.precipitationSum ?? 0} mm expected today)\n` +
+        `• **Temperature:** **${mentionedDistrict.temp ?? 27}°C** (High ${mentionedDistrict.tempMax}°C / Low ${mentionedDistrict.tempMin}°C) — ${mentionedDistrict.weatherDescription}`;
+    return { reply, model: 'skycast-weather-engine', detectedLanguage: isKn ? 'kn' : 'en' };
   }
 
-  const reply =
-    `**SkyCast Anonymous Meteorological Report (${locName}):**\n` +
-    `• **Definite Verdict:** ${rainVerdictEn}\n` +
-    `• **Current Temperature:** **${temp}°C** (Feels like: ${feelsLike}°C) — ${condition}\n` +
-    `• **Precipitation Probability:** **${rainChance}%** | **Relative Humidity:** **${humidity}%**\n` +
-    `• **Wind Velocity:** **${windSpeed} km/h** | **Barometric Pressure:** **${pressure} hPa** | **UV Index:** **${uvIndex}**\n\n` +
-    `**Karnataka High Rain Probability Districts:**\n` +
-    (highRainDistrictsEn.length > 0
-      ? highRainDistrictsEn.map((d) => `• ${d}`).join('\n')
-      : `• Most districts currently show stable dry conditions with minimal rain probability.`) +
-    `\n\n*(Privacy Notice: All inquiries are 100% anonymous. No personal identities, emails, or profiles are collected or retained.)*`;
+  // 2. Future rain expectations
+  if (/(tomorrow|tonight|next\s+\d+|week|weekend|future|upcoming|when\s+will\s+it\s+rain|will\s+it\s+rain|ನಾಳೆ|ಮುಂದಿನ|ಮಳೆಯಾಗ|ವಾರ)/.test(clean)) {
+    const daysText =
+      daily.length > 0
+        ? daily
+            .slice(0, 7)
+            .map((d, idx) =>
+              isKn
+                ? `• ${idx === 0 ? 'ಇಂದು' : idx === 1 ? 'ನಾಳೆ' : d.formattedDate || d.date}: **${d.rainProb}% ಮಳೆ** (${d.precipitationSum ?? 0} mm), ${d.tempMin}°–${d.tempMax}°C`
+                : `• **${idx === 0 ? 'Today' : idx === 1 ? 'Tomorrow' : d.dayName || d.formattedDate || d.date}:** **${d.rainProb}% rain chance** (${d.precipitationSum ?? 0} mm), ${d.condition} (${d.tempMin}°C–${d.tempMax}°C)`
+            )
+            .join('\n')
+        : isKn
+        ? `• ಇಂದು: **${rainChance}% ಮಳೆ ಸಾಧ್ಯತೆ**`
+        : `• **Today:** **${rainChance}% rain probability**`;
+
+    const rainyHours = hourly.filter((h) => h.rainProb >= 35 || (h.precipitation ?? 0) > 0).slice(0, 3);
+    const peakLine =
+      rainyHours.length > 0
+        ? (isKn ? `\n• **ಮಳೆಗೆ ಹೆಚ್ಚಿನ ಸಾಧ್ಯತೆಯ ಸಮಯ:** ` : `\n• **Peak Hourly Rain Windows:** `) +
+          rainyHours.map((h) => `${h.formattedTime || h.time} (${h.rainProb}%)`).join(', ')
+        : '';
+
+    const reply = isKn
+      ? `**${locName} — ಮುಂದಿನ ಮಳೆ ಮುನ್ಸೂಚನೆ:**${peakLine}\n${daysText}`
+      : `**${locName} — Future Rain Expectations:**${peakLine}\n${daysText}`;
+    return { reply, model: 'skycast-weather-engine', detectedLanguage: isKn ? 'kn' : 'en' };
+  }
+
+  // 3. Wind / UV / Humidity / Atmosphere
+  if (/(wind|gust|uv|humidity|pressure|visibility|sunrise|sunset|ಗಾಳಿ|ಆರ್ದ್ರತೆ|ಬಿಸಿಲು)/.test(clean)) {
+    const reply = isKn
+      ? `**${locName} — ಗಾಳಿ, UV ಮತ್ತು ವಾತಾವರಣದ ವಿವರ:**\n` +
+        `• **ಗಾಳಿಯ ವೇಗ:** **${windSpeed} km/h** | **ಆರ್ದ್ರತೆ:** **${humidity}%**\n` +
+        `• **UV ಸೂಚ್ಯಂಕ:** **${uvIndex}** | **ಒತ್ತಡ:** **${pressure} hPa** | **ಮೋಡ:** **${cloudCover}%**`
+      : `**${locName} — Wind, UV & Atmospheric Conditions:**\n` +
+        `• **Wind Speed:** **${windSpeed} km/h** | **Humidity:** **${humidity}%**\n` +
+        `• **UV Index:** **${uvIndex}** | **Barometric Pressure:** **${pressure} hPa** | **Cloud Cover:** **${cloudCover}%**`;
+    return { reply, model: 'skycast-weather-engine', detectedLanguage: isKn ? 'kn' : 'en' };
+  }
+
+  // 4. Clouds / Statewide districts
+  if (/(cloud|monsoon|satellite|radar|district|karnataka|ಮೋಡ|ಮಾನ್ಸೂನ್|ಜಿಲ್ಲೆ)/.test(clean)) {
+    const topWet = [...districts]
+      .sort((a, b) => b.rainProbability - a.rainProbability)
+      .slice(0, 5);
+    const reply = isKn
+      ? `**ಕರ್ನಾಟಕ ಮೋಡಗಳು ಮತ್ತು ಜಿಲ್ಲಾ ಮಳೆ ವಿವರ:**\n` +
+        `• **${locName} ಮೋಡ:** **${cloudCover}%** (${condition})\n` +
+        topWet.map((d) => `• ${d.name}: **${d.rainProbability}% ಮಳೆ** (${d.temp ?? 27}°C)`).join('\n')
+      : `**Karnataka Satellite Clouds & District Rain Outlook:**\n` +
+        `• **Cloud Cover at ${locName}:** **${cloudCover}%** (${condition})\n` +
+        topWet.map((d) => `• **${d.name}**: **${d.rainProbability}% rain** (${d.precipitationSum} mm, ${d.temp ?? 27}°C)`).join('\n');
+    return { reply, model: 'skycast-weather-engine', detectedLanguage: isKn ? 'kn' : 'en' };
+  }
+
+  const reply = isKn
+    ? `**${locName} — ಪ್ರಸ್ತುತ ಹವಾಮಾನ ವರದಿ:**\n` +
+      `• **ತಾಪಮಾನ:** **${temp}°C** (ಅನುಭವ: ${feelsLike}°C) — ${condition}\n` +
+      `• **ಮಳೆ ಸಂಭವನೀಯತೆ:** **${rainChance}%** | **ಆರ್ದ್ರತೆ:** **${humidity}%**\n` +
+      `• **ಗಾಳಿಯ ವೇಗ:** **${windSpeed} km/h** | **ಒತ್ತಡ:** **${pressure} hPa** | **UV:** **${uvIndex}**`
+    : `**${locName} — Current Weather Summary:**\n` +
+      `• **Temperature:** **${temp}°C** (Feels like: ${feelsLike}°C) — ${condition}\n` +
+      `• **Rain Probability:** **${rainChance}%** | **Humidity:** **${humidity}%** | **Cloud Cover:** **${cloudCover}%**\n` +
+      `• **Wind:** **${windSpeed} km/h** | **Pressure:** **${pressure} hPa** | **UV Index:** **${uvIndex}**`;
 
   return {
     reply,
-    model: 'skycast-grounded-telemetry',
-    detectedLanguage: 'en',
+    model: 'skycast-weather-engine',
+    detectedLanguage: isKn ? 'kn' : 'en',
   };
 }
 

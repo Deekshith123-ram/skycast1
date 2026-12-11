@@ -194,7 +194,6 @@ export function getGibsDateString(daysOffset = 0): string {
 
 // Generate NASA GIBS Tile URL for TrueColor Clouds
 export function getNasaGibsTileUrl(layer: 'MODIS_Terra' | 'VIIRS_SNPP' | 'MODIS_Aqua' = 'MODIS_Terra', dateStr?: string): string {
-  // NASA polar satellite daily composites require a 1-day offset to guarantee 100% complete orbital compilation across Karnataka & India
   const defaultOffset = 1;
   const date = dateStr || getGibsDateString(defaultOffset);
   const layerName =
@@ -213,3 +212,118 @@ export function getNasaGibsThermalIRUrl(dateStr?: string): string {
   return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_Brightness_Temp_BandI5_Night/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`;
 }
 
+export interface SpatialGridPoint {
+  lat: number;
+  lon: number;
+  cloudCover: number;      // 0..100 %
+  cloudHigh: number;       // 0..100 %
+  cloudMid: number;        // 0..100 %
+  cloudLow: number;        // 0..100 %
+  precipitation: number;   // current mm
+  rainProb: number;        // 0..100 %
+  precipitationSum: number;// daily mm
+  windSpeed: number;       // km/h
+  windDirection: number;   // deg
+  temperature: number;     // °C
+}
+
+export interface KarnatakaSpatialTelemetry {
+  points: SpatialGridPoint[];
+  fetchedAt: number;
+  formattedTime: string;
+}
+
+// 6x6 regular coordinate mesh covering Karnataka & adjacent coastal Arabian Sea
+const KARNATAKA_GRID_COORDS: Array<{ lat: number; lon: number }> = (() => {
+  const pts: Array<{ lat: number; lon: number }> = [];
+  const lats = [11.6, 12.9, 14.2, 15.5, 16.9, 18.4];
+  const lons = [73.9, 74.8, 75.7, 76.6, 77.5, 78.4];
+  for (const lat of lats) {
+    for (const lon of lons) {
+      pts.push({ lat, lon });
+    }
+  }
+  return pts;
+})();
+
+const SPATIAL_CACHE_KEY = 'skycast_karnataka_spatial_grid_v1';
+
+export async function fetchKarnatakaSpatialTelemetry(): Promise<KarnatakaSpatialTelemetry> {
+  try {
+    const lats = KARNATAKA_GRID_COORDS.map((p) => p.lat.toFixed(2)).join(',');
+    const lons = KARNATAKA_GRID_COORDS.map((p) => p.lon.toFixed(2)).join(',');
+    const upstreamUrl =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+      `&current=temperature_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,rain,wind_speed_10m,wind_direction_10m` +
+      `&daily=precipitation_probability_max,precipitation_sum` +
+      `&forecast_days=1&timezone=Asia%2FKolkata`;
+
+    const proxyUrl = upstreamUrl.replace('https://api.open-meteo.com', '/api/open-meteo');
+    let res: Response;
+    try {
+      res = await fetch(proxyUrl);
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) {
+        res = await fetch(upstreamUrl);
+      }
+    } catch {
+      res = await fetch(upstreamUrl);
+    }
+
+    if (!res.ok) {
+      throw new Error(`Spatial telemetry returned status ${res.status}`);
+    }
+
+    const raw = await res.json();
+    const items = Array.isArray(raw) ? raw : [raw];
+    const points: SpatialGridPoint[] = KARNATAKA_GRID_COORDS.map((coord, idx) => {
+      const item = items[idx] || {};
+      const cur = item.current || {};
+      const daily = item.daily || {};
+      return {
+        lat: coord.lat,
+        lon: coord.lon,
+        cloudCover: Number(cur.cloud_cover ?? 0),
+        cloudHigh: Number(cur.cloud_cover_high ?? 0),
+        cloudMid: Number(cur.cloud_cover_mid ?? 0),
+        cloudLow: Number(cur.cloud_cover_low ?? 0),
+        precipitation: Number(cur.precipitation ?? cur.rain ?? 0),
+        rainProb: Number(daily.precipitation_probability_max?.[0] ?? (cur.precipitation > 0 ? 75 : Math.round((cur.cloud_cover ?? 0) * 0.45))),
+        precipitationSum: Number(daily.precipitation_sum?.[0] ?? 0),
+        windSpeed: Number(cur.wind_speed_10m ?? 10),
+        windDirection: Number(cur.wind_direction_10m ?? 250),
+        temperature: Number(cur.temperature_2m ?? 27),
+      };
+    });
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const result: KarnatakaSpatialTelemetry = {
+      points,
+      fetchedAt: Date.now(),
+      formattedTime: formatIST(nowSec),
+    };
+
+    try {
+      localStorage.setItem(SPATIAL_CACHE_KEY, JSON.stringify(result));
+    } catch {}
+
+    return result;
+  } catch (err) {
+    console.warn('Spatial telemetry fetch notice, checking cache:', err);
+    try {
+      const cached = localStorage.getItem(SPATIAL_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as KarnatakaSpatialTelemetry;
+        if (parsed && Array.isArray(parsed.points) && parsed.points.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {}
+
+    return {
+      points: [],
+      fetchedAt: Date.now(),
+      formattedTime: formatIST(Math.floor(Date.now() / 1000)),
+    };
+  }
+}

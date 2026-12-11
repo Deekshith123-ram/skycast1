@@ -9,17 +9,13 @@ import {
   VolumeX,
   Radio,
   RefreshCw,
-  Languages,
   Check,
   Bot,
   User,
-  Compass,
   MapPin,
-  CloudRain,
   HelpCircle,
-  ShieldCheck,
   Copy,
-  Info,
+  CloudSun,
 } from 'lucide-react';
 import { Language, TRANSLATIONS } from '../services/languageService';
 import { LocationData, WeatherData, DistrictRainData, WeatherAlert } from '../types/weather';
@@ -64,8 +60,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
         id: 'welcome',
         role: 'model',
         text: isKn
-          ? `ನಮಸ್ಕಾರ! ನಾನು **ಸ್ಕೈಕಾಸ್ಟ್ ಅನಾಮಧೇಯ ಹವಾಮಾನ ಸಹಾಯಕ (SkyCast Anonymous Weather AI)**.\n\nನಿಮ್ಮ ಪ್ರಶ್ನೆಗಳು 100% ಅನಾಮಧೇಯ ಮತ್ತು ಖಾಸಗಿಯಾಗಿವೆ. ಯಾವುದೇ ವೈಯಕ್ತಿಕ ಖಾತೆ ಅಥವಾ ವಿವರಗಳನ್ನು ಸಂಗ್ರಹಿಸಲಾಗುವುದಿಲ್ಲ.\n\nಕರ್ನಾಟಕದ ಎಲ್ಲಾ 31 ಜಿಲ್ಲೆಗಳ ಮಳೆ ಸಂಭವನೀಯತೆ, ಉಪಗ್ರಹ ಮೋಡಗಳು, ತಾಪಮಾನ, ಗಾಳಿ, UV ಸೂಚ್ಯಂಕ ಮತ್ತು **${currentLocation.name}** ಸ್ಥಳದ ನೇರ ಹವಾಮಾನದ ಬಗ್ಗೆ ಖಚಿತ ಹಾಗೂ ನಿಖರ ಮಾಹಿತಿಯನ್ನು ನೀಡಲು ನಾನು ಸಿದ್ಧನಿದ್ದೇನೆ.\n\nಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮೈಕ್ ಬಟನ್ ಒತ್ತಿ ಮಾತನಾಡಿ!`
-          : `Hello! I am **SkyCast Anonymous Weather AI**, your dedicated privacy-first meteorological assistant.\n\nAll your inquiries are 100% anonymous and private with zero identity tracking. I am trained strictly to provide definite, highly accurate weather forecasts, precipitation probabilities, cloud movements, and telemetry for **${currentLocation.name}** and across Karnataka.\n\nAsk me any weather question in English or ಕನ್ನಡ using text or voice!`,
+          ? `ನಮಸ್ಕಾರ! ನಾನು **ಸ್ಕೈಕಾಸ್ಟ್ ಹವಾಮಾನ ಎಐ ಸಹಾಯಕ (SkyCast Weather AI)**.\n\nಕರ್ನಾಟಕದ ಎಲ್ಲಾ 31 ಜಿಲ್ಲೆಗಳು, ತಾಲೂಕುಗಳು, ಪಟ್ಟಣಗಳು ಮತ್ತು ಗ್ರಾಮಗಳ ಹವಾಮಾನ, ಪ್ರಸ್ತುತ ಪರಿಸ್ಥಿತಿ, ಗಂಟೆಗೊಮ್ಮೆ ಮುನ್ಸೂಚನೆ, ಮುಂದಿನ ಮಳೆ ನಿರೀಕ್ಷೆ (ಇಂದು, ನಾಳೆ, ಮುಂದಿನ 7–10 ದಿನಗಳು), ಗಾಳಿ, ತಾಪಮಾನ, ಮೋಡಗಳ ಚಲನೆ ಮತ್ತು UV ಸೂಚ್ಯಂಕದ ಬಗ್ಗೆ ನಿಖರ ಮಾಹಿತಿ ನೀಡಲು ನಾನು ಸಿದ್ಧನಿದ್ದೇನೆ.\n\n**${currentLocation.name}** ಅಥವಾ ಕರ್ನಾಟಕದ ಯಾವುದೇ ಪ್ರದೇಶದ ಬಗ್ಗೆ ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಕೇಳಿ!`
+          : `Hello! I am **SkyCast Weather AI**, your dedicated meteorological assistant.\n\nI have live weather telemetry and forecast knowledge for **${currentLocation.name}**, all 31 Karnataka districts, towns, taluks, and villages — including current conditions, hourly trends, **future rain expectations** (today, tonight, tomorrow, and 7–10 day outlook), wind, humidity, UV index, and satellite cloud movements.\n\nAsk any weather question in English or ಕನ್ನಡ using text or voice!`,
         timestamp: Date.now(),
         detectedLang: isKn ? 'kn' : 'en',
       },
@@ -134,28 +130,27 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     stopSpeaking();
     setSpeakingMessageId(null);
 
-    const SpeechRec = getSpeechRecognition();
-    if (!SpeechRec) {
-      alert(
-        lang === 'kn'
-          ? 'ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ (Speech Recognition) ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು Google Chrome ಅಥವಾ Edge ಬಳಸಿ.'
-          : 'Speech recognition is not supported in this browser. Please use Google Chrome or Edge.'
-      );
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {}
+    }
+
+    const recognitionOrCtor = getSpeechRecognition();
+    if (!recognitionOrCtor) {
+      setIsListening(false);
+      if (continuousMode) {
+        setIsLiveVoiceMode(false);
+      }
       return;
     }
 
     try {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-      }
-
-      const recognition = new SpeechRec();
+      const recognition =
+        typeof recognitionOrCtor === 'function' ? new recognitionOrCtor() : recognitionOrCtor;
       recognition.continuous = false;
       recognition.interimResults = true;
 
-      // Select speech language: Kannada if kn mode or Kannada selected, otherwise en-IN
       const targetLangCode =
         selectedLangMode === 'kn' || (selectedLangMode === 'auto' && lang === 'kn')
           ? 'kn-IN'
@@ -198,6 +193,9 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     } catch (err) {
       console.error('Failed to start speech recognition:', err);
       setIsListening(false);
+      if (continuousMode) {
+        setIsLiveVoiceMode(false);
+      }
     }
   };
 
@@ -245,7 +243,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     setIsLoading(true);
 
     try {
-      // Build comprehensive context payload from current live state
+      // Build comprehensive context payload from current live state (including 48h hourly & 10-day forecast)
       const contextPayload: AIContextPayload = {
         currentLocation,
         currentWeather: weatherData
@@ -254,32 +252,49 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
               feelsLike: weatherData.current.apparentTemperature,
               condition: weatherData.current.weatherDescription,
               rainChance: weatherData.daily[0]?.precipitationProbabilityMax ?? weatherData.current.precipitation,
+              precipitation: weatherData.current.precipitation,
               humidity: weatherData.current.relativeHumidity,
               windSpeed: weatherData.current.windSpeed,
+              windDirection: weatherData.current.windDirection,
+              windGusts: weatherData.current.windGusts,
               pressure: weatherData.current.surfacePressure,
               uvIndex: weatherData.current.uvIndex,
               cloudCover: weatherData.current.cloudCover,
-              visibility: weatherData.current.visibility,
+              visibility: weatherData.current.visibility ?? weatherData.hourly?.[0]?.visibility,
+              dewPoint: weatherData.current.dewPoint,
             }
           : undefined,
-        dailyForecastSummary: weatherData?.daily?.slice(0, 7).map((d) => ({
+        dailyForecastSummary: weatherData?.daily?.slice(0, 10).map((d) => ({
           date: d.date,
+          dayName: d.dayName,
+          formattedDate: d.formattedDate,
           condition: d.weatherDescription,
           tempMax: d.tempMax,
           tempMin: d.tempMin,
           rainProb: d.precipitationProbabilityMax,
+          precipitationSum: d.precipitationSum,
+          windSpeedMax: d.windSpeedMax,
+          uvIndexMax: d.uvIndexMax,
+          sunrise: d.sunrise,
+          sunset: d.sunset,
         })),
-        hourlyForecastSummary: weatherData?.hourly?.slice(0, 12).map((h) => ({
+        hourlyForecastSummary: weatherData?.hourly?.slice(0, 48).map((h) => ({
           time: h.time,
+          formattedTime: h.formattedTime,
           temp: h.temperature,
+          feelsLike: h.apparentTemperature,
           rainProb: h.precipitationProbability,
+          precipitation: h.precipitation,
           condition: h.weatherDescription,
+          windSpeed: h.windSpeed,
+          humidity: h.humidity,
+          cloudCover: h.cloudCover,
         })),
         districtsRain: districtsRainData,
         alerts,
       };
 
-      const historyPayload = nextMessages.slice(-6).map((m) => ({
+      const historyPayload = nextMessages.slice(-8).map((m) => ({
         role: m.role,
         text: m.text,
       }));
@@ -300,7 +315,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
 
       setMessages((prev) => [...prev, newAIMsg]);
 
-      // Speak reply aloud if enabled or if in Live Voice Mode
       if (speakReplies || isFromLiveVoice || isLiveVoiceMode) {
         setSpeakingMessageId(aiMessageId);
         cancelSpeechRef.current = playSpokenReply(
@@ -309,7 +323,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
           () => setSpeakingMessageId(aiMessageId),
           () => {
             setSpeakingMessageId(null);
-            // If in continuous live voice mode, automatically resume listening after speech completes
             if (isLiveVoiceMode || isFromLiveVoice) {
               setTimeout(() => {
                 if (isOpen) {
@@ -369,8 +382,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
         role: 'model',
         text:
           lang === 'kn'
-            ? `ಸಂಭಾಷಣೆಯನ್ನು ಮರುಹೊಂದಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಸಂವಾದ 100% ಅನಾಮಧೇಯವಾಗಿದೆ. ಕರ್ನಾಟಕದ ಹವಾಮಾನ, ಮಳೆ ಅಥವಾ **${currentLocation.name}** ಬಗ್ಗೆ ಹೊಸ ಖಚಿತ ಪ್ರಶ್ನೆ ಕೇಳಿ!`
-            : `Conversation reset. All queries remain 100% anonymous. Ask any new question about Karnataka weather, rain probability, or **${currentLocation.name}**!`,
+            ? `ಸಂಭಾಷಣೆಯನ್ನು ಮರುಹೊಂದಿಸಲಾಗಿದೆ. ಕರ್ನಾಟಕದ ಯಾವುದೇ ಜಿಲ್ಲೆ, ಪಟ್ಟಣ, ಗ್ರಾಮ ಅಥವಾ **${currentLocation.name}** ನ ಮುಂದಿನ ಮಳೆ ಮತ್ತು ಹವಾಮಾನದ ಬಗ್ಗೆ ಕೇಳಿ!`
+            : `Conversation reset. Ask any question about weather, localities, villages, or future rain expectations for **${currentLocation.name}** or anywhere in Karnataka!`,
         timestamp: Date.now(),
         detectedLang: lang,
       },
@@ -411,18 +424,18 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                   id="ai-assistant-modal-title"
                   className="font-display text-sm sm:text-base font-bold text-[#172B3A] dark:text-white tracking-tight"
                 >
-                  SkyCast AI
+                  SkyCast Weather AI
                 </h2>
-                {/* Anonymous Privacy Badge */}
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
-                  <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                  <span>{lang === 'kn' ? '100% ಅನಾಮಧೇಯ' : '100% Anonymous'}</span>
+                {/* Live Weather Intelligence Badge */}
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/10 dark:bg-cyan-500/20 text-[#007A8E] dark:text-cyan-300 border border-cyan-500/30 shrink-0">
+                  <CloudSun className="w-3 h-3 text-[#00AFCB]" />
+                  <span>{lang === 'kn' ? 'ನೇರ ಹವಾಮಾನ' : 'Live Telemetry'}</span>
                 </span>
               </div>
               <p className="text-[10px] sm:text-[11px] text-slate-700 dark:text-slate-300 font-medium truncate hidden xs:block sm:block">
                 {lang === 'kn'
-                  ? 'ಖಚಿತ ಹಾಗೂ ನಿಖರ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ • ವೈಯಕ್ತಿಕ ವಿವರ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ'
-                  : 'Definite & accurate weather intelligence with zero identity tracking'}
+                  ? 'ಕರ್ನಾಟಕದ ಎಲ್ಲಾ ಸ್ಥಳಗಳು, ಹವಾಮಾನ ಮತ್ತು ಮುಂದಿನ ಮಳೆ ಮುನ್ಸೂಚನೆ'
+                  : 'All Karnataka localities, live weather & future rain outlook'}
               </p>
             </div>
           </div>
@@ -478,7 +491,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
               <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
 
-            {/* Dedicated Prominent Close / Wrong Mark (X) Button */}
+            {/* Dedicated Prominent Close Button */}
             <button
               type="button"
               onClick={onClose}
@@ -504,7 +517,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
             </span>
             <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
             <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-cyan-500/10 text-[#007A8E] dark:text-cyan-300 border border-cyan-500/20">
-              31 Districts
+              31 Districts & Localities
             </span>
             {/* Mobile language switch */}
             <div className="sm:hidden flex items-center p-0.5 rounded-full bg-slate-200/80 dark:bg-black/40 border border-[#D8E4ED]/60 dark:border-white/10 text-[9px] font-semibold h-6">
@@ -544,9 +557,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
             </div>
           </div>
 
-          {/* Sub-bar Right Toggles with Neat Alignments */}
+          {/* Sub-bar Right Toggles */}
           <div className="flex items-center gap-2">
-            {/* Live Voice Hands-free Toggle */}
             <button
               type="button"
               onClick={toggleLiveVoiceMode}
@@ -561,7 +573,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
               <span>{t.liveVoiceMode}</span>
             </button>
 
-            {/* Speak Replies Toggle */}
             <button
               type="button"
               onClick={() => setSpeakReplies(!speakReplies)}
@@ -632,8 +643,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                   {!isUser && (
                     <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200/70 dark:border-slate-800 text-[10px] text-[#526779] dark:text-slate-400">
                       <span className="font-bold flex items-center gap-1 text-[#007A8E] dark:text-cyan-300">
-                        <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                        SkyCast AI • {lang === 'kn' ? 'ಅನಾಮಧೇಯ ವರದಿ' : 'Anonymous Verdict'}
+                        <CloudSun className="w-3 h-3 text-[#00AFCB]" />
+                        SkyCast AI • {lang === 'kn' ? 'ನೇರ ಹವಾಮಾನ ವರದಿ' : 'Live Weather Intelligence'}
                       </span>
                       <span className="opacity-75 font-mono">
                         {new Date(msg.timestamp).toLocaleTimeString([], {
@@ -649,7 +660,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                     {msg.text.split('\n').map((line, i) => {
                       if (!line.trim()) return <div key={i} className="h-1.5" />;
 
-                      // Render bold highlights
                       const parts = line.split(/(\*\*.*?\*\*)/g);
                       return (
                         <p key={i}>
@@ -672,7 +682,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                   {!isUser && (
                     <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px] text-[#687D8F] dark:text-slate-400">
                       <div className="flex items-center gap-2">
-                        {/* Listen Button */}
                         <button
                           type="button"
                           onClick={() => handleSpeakSingleMessage(msg)}
@@ -685,7 +694,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                           <span>{isSpeakingThis ? t.speaking : 'Listen'}</span>
                         </button>
 
-                        {/* Copy Button */}
                         <button
                           type="button"
                           onClick={() => handleCopyMessage(msg.id, msg.text)}
@@ -707,7 +715,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                       </div>
 
                       <span className="text-[10px] font-mono opacity-65">
-                        Definite Telemetry
+                        Live Forecast
                       </span>
                     </div>
                   )}
@@ -736,8 +744,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                 </span>
                 <span className="text-[11px] text-[#526779] dark:text-slate-400 font-medium">
                   {lang === 'kn'
-                    ? 'ಅನಾಮಧೇಯವಾಗಿ ಹವಾಮಾನ ಮತ್ತು ಉಪಗ್ರಹ ಡೇಟಾ ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...'
-                    : 'Analyzing live Karnataka weather telemetry anonymously...'}
+                    ? 'ಲೈವ್ ಹವಾಮಾನ ಮತ್ತು ಮಳೆ ಮುನ್ಸೂಚನೆ ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...'
+                    : 'Analyzing live Karnataka weather & future rain telemetry...'}
                 </span>
               </div>
             </div>
@@ -770,9 +778,8 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
           ))}
         </div>
 
-        {/* Input Bar with Impeccable Button Alignments */}
+        {/* Input Bar */}
         <div className="p-3.5 sm:p-4 border-t border-[#D8E4ED]/60 dark:border-white/10 bg-white/50 dark:bg-[#071328]/50 backdrop-blur-md flex-shrink-0">
-          {/* Active Voice Listening Banner if mic is recording */}
           {isListening && (
             <div className="mb-2 p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-300 dark:border-cyan-500/40 flex items-center justify-between text-xs text-[#007A8E] dark:text-cyan-300 animate-pulse">
               <div className="flex items-center gap-2">
@@ -792,7 +799,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
             </div>
           )}
 
-          {/* Form Container with Exactly Aligned Centered Row */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -800,7 +806,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
             }}
             className="flex items-center gap-2 sm:gap-2.5 h-11 sm:h-12"
           >
-            {/* Mic Button - Circular Water Droplet */}
             <button
               type="button"
               onClick={() => {
@@ -821,7 +826,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
               {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
             </button>
 
-            {/* Input Field - Liquid Glass Search Container */}
             <div className="water-droplet-search h-11 sm:h-12 flex-1 flex items-center px-3.5 sm:px-4 gap-2">
               <input
                 type="text"
@@ -842,7 +846,6 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
               )}
             </div>
 
-            {/* Send Button - Circular Water Droplet */}
             <button
               type="submit"
               disabled={!inputQuery.trim() || isLoading}
@@ -858,13 +861,13 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
             </button>
           </form>
 
-          {/* Footer note with Anonymous & Definite Meteorological Assurance */}
+          {/* Footer note */}
           <div className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#687D8F] dark:text-slate-400">
-            <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
+            <CloudSun className="w-3 h-3 text-[#00AFCB] shrink-0" />
             <span>
               {lang === 'kn'
-                ? '100% ಅನಾಮಧೇಯ ಮತ್ತು ಖಾಸಗಿ • ಹವಾಮಾನ ವಿಷಯಗಳಿಗೆ ಮಾತ್ರ ಸೀಮಿತ • ಲೈವ್ ಉಪಗ್ರಹ ಡೇಟಾ ಆಧಾರಿತ'
-                : '100% Anonymous & Private Inquiries • Strict Weather Focus • Live Satellite & Radar Grounded'}
+                ? 'ಎಲ್ಲಾ ಕರ್ನಾಟಕ ಜಿಲ್ಲೆಗಳು ಮತ್ತು ಗ್ರಾಮಗಳು • ಮುಂದಿನ ಮಳೆ ಮುನ್ಸೂಚನೆ • ನೇರ ಉಪಗ್ರಹ ಡೇಟಾ ಆಧಾರಿತ'
+                : 'All Karnataka Districts & Localities • Future Rain Outlook • Live Satellite & Radar Grounded'}
             </span>
           </div>
         </div>
