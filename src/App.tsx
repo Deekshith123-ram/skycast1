@@ -30,7 +30,7 @@ import { AndroidDownloadBanner } from './components/AndroidDownloadBanner';
 import { LoadingScreen } from './components/LoadingScreen';
 import { DynamicWeatherBackground } from './components/DynamicWeatherBackground';
 import { useAutoScrollControls } from './hooks/useAutoScrollControls';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, Navigation, X } from 'lucide-react';
 
 export default function App() {
   // Comprehensive User Settings state
@@ -118,17 +118,29 @@ export default function App() {
   }, [currentLocation]);
 
   const isDetectingLocationRef = useRef<boolean>(false);
+  const promptDismissedRef = useRef<boolean>(false);
+  const [locationPromptReason, setLocationPromptReason] = useState<'denied' | 'unavailable' | null>(null);
+  const [isRetryingLocation, setIsRetryingLocation] = useState<boolean>(false);
 
   // High-accuracy live GPS detection with two-tier fallback and reliable state updating
   const detectLiveLocation = useCallback(
     (force = false) => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        if (!promptDismissedRef.current) {
+          setLocationPromptReason('unavailable');
+        }
+        setIsRetryingLocation(false);
+        return;
+      }
       if (isDetectingLocationRef.current && !force) return;
 
       isDetectingLocationRef.current = true;
 
       const handleSuccess = async (pos: GeolocationPosition) => {
         isDetectingLocationRef.current = false;
+        setIsRetryingLocation(false);
+        setLocationPromptReason(null);
+        promptDismissedRef.current = false;
         try {
           const lat = pos.coords.latitude;
           const lon = pos.coords.longitude;
@@ -172,19 +184,28 @@ export default function App() {
       };
 
       const handleError = (err: GeolocationPositionError) => {
-        isDetectingLocationRef.current = false;
         // If high accuracy times out (code 3) or position unavailable (code 2), retry once with network-assisted standard accuracy
         if (err.code === 3 || err.code === 2) {
           navigator.geolocation.getCurrentPosition(
             handleSuccess,
             (fallbackErr) => {
+              isDetectingLocationRef.current = false;
+              setIsRetryingLocation(false);
               console.log('Location unavailable after standard fallback:', fallbackErr.message);
+              if (!promptDismissedRef.current) {
+                setLocationPromptReason(fallbackErr.code === 1 ? 'denied' : 'unavailable');
+              }
             },
             { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
           );
           return;
         }
+        isDetectingLocationRef.current = false;
+        setIsRetryingLocation(false);
         console.log('Location access not granted or unavailable:', err.message);
+        if (!promptDismissedRef.current) {
+          setLocationPromptReason(err.code === 1 ? 'denied' : 'unavailable');
+        }
       };
 
       navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
@@ -243,26 +264,32 @@ export default function App() {
     detectLiveLocation,
   ]);
 
-  // Proactively check Geolocation permission status on mount / change
-  // In installed PWA (standalone mode), if permission is granted, immediately refresh to accurate GPS position
+  // Listen for Geolocation permission changes (e.g. when user grants location permission in settings)
   useEffect(() => {
     if (typeof navigator !== 'undefined' && 'permissions' in navigator && navigator.permissions?.query) {
+      let permStatus: PermissionStatus | null = null;
       navigator.permissions
         .query({ name: 'geolocation' as PermissionName })
         .then((permissionStatus) => {
-          if (permissionStatus.state === 'granted') {
-            const hasApprovedLoc = localStorage.getItem('skycast_location_approved') === 'true';
-            if (settings.startupLocationMode === 'current_location' || settings.autoDetectLocation || hasApprovedLoc) {
-              detectLiveLocation(true);
-            }
+          permStatus = permissionStatus;
+          if (permissionStatus.state === 'denied' && settings.startupLocationMode === 'current_location' && settings.autoDetectLocation && !promptDismissedRef.current) {
+            setLocationPromptReason('denied');
           }
           permissionStatus.onchange = () => {
             if (permissionStatus.state === 'granted') {
+              promptDismissedRef.current = false;
+              setLocationPromptReason(null);
               detectLiveLocation(true);
             }
           };
         })
         .catch(() => {});
+
+      return () => {
+        if (permStatus) {
+          permStatus.onchange = null;
+        }
+      };
     }
   }, [detectLiveLocation, settings.autoDetectLocation, settings.startupLocationMode]);
 
@@ -491,6 +518,14 @@ export default function App() {
             startAutoHideTimer();
           }
         }}
+        onLocationUnavailable={(reason) => {
+          promptDismissedRef.current = false;
+          setLocationPromptReason(reason);
+        }}
+        onLocationDetected={() => {
+          promptDismissedRef.current = false;
+          setLocationPromptReason(null);
+        }}
       />
 
       {/* Header height placeholder spacer to prevent layout shift */}
@@ -651,6 +686,75 @@ export default function App() {
         districtsRainData={districtsRainData}
         alerts={alerts}
       />
+
+      {/* Immediate Location Permission Request Prompt (Only shown when location is off/denied on launch or when requested) */}
+      {!isInitialLoading && locationPromptReason && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="location-prompt-title"
+        >
+          <div className="w-full max-w-sm rounded-2xl glass-panel p-5 border border-[#00AFCB]/40 dark:border-cyan-400/30 bg-white/90 dark:bg-[#071328]/95 shadow-2xl relative">
+            <button
+              type="button"
+              onClick={() => {
+                promptDismissedRef.current = true;
+                setLocationPromptReason(null);
+                setIsRetryingLocation(false);
+              }}
+              className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/10 transition cursor-pointer"
+              aria-label={t.close}
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-[#00AFCB]/15 dark:bg-cyan-500/20 text-[#007A8E] dark:text-cyan-300 border border-[#00AFCB]/30 shrink-0">
+                <Navigation className={`w-5 h-5 ${isRetryingLocation ? 'animate-spin' : ''}`} />
+              </div>
+              <div className="pr-5">
+                <h3
+                  id="location-prompt-title"
+                  className="font-display text-sm sm:text-base font-bold text-[#172B3A] dark:text-white"
+                >
+                  {t.locationPromptTitle}
+                </h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-1.5 leading-relaxed font-medium">
+                  {locationPromptReason === 'denied' ? t.locationPromptDescDenied : t.locationPromptDescOff}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  promptDismissedRef.current = true;
+                  setLocationPromptReason(null);
+                  setIsRetryingLocation(false);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/10 transition cursor-pointer"
+              >
+                {t.notNow}
+              </button>
+              <button
+                type="button"
+                disabled={isRetryingLocation}
+                onClick={() => {
+                  promptDismissedRef.current = false;
+                  setIsRetryingLocation(true);
+                  detectLiveLocation(true);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#00AFCB] hover:bg-[#009BB5] dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-[#04101E] shadow-md transition cursor-pointer flex items-center gap-1.5 disabled:opacity-70"
+              >
+                <Navigation className={`w-3.5 h-3.5 ${isRetryingLocation ? 'animate-spin' : ''}`} />
+                <span>{t.enableLocationRetry}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

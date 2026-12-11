@@ -37,6 +37,8 @@ interface NavbarProps {
   onReveal?: () => void;
   onSearchFocusChange?: (focused: boolean) => void;
   onHeaderHover?: (hovering: boolean) => void;
+  onLocationUnavailable?: (reason: 'denied' | 'unavailable') => void;
+  onLocationDetected?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -53,6 +55,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onReveal,
   onSearchFocusChange,
   onHeaderHover,
+  onLocationUnavailable,
+  onLocationDetected,
 }) => {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const [searchQuery, setSearchQuery] = useState('');
@@ -103,6 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleRequestUserLocation = () => {
     if (!navigator.geolocation) {
       console.warn('Geolocation is not supported by this browser/environment.');
+      onLocationUnavailable?.('unavailable');
       return;
     }
 
@@ -117,6 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         userLoc.longitude = lon;
         userLoc.isEstimate = false;
         onSelectLocation(userLoc);
+        onLocationDetected?.();
         localStorage.setItem('skycast_location_approved', 'true');
         localStorage.setItem('skycast_user_location', JSON.stringify(userLoc));
       } catch {
@@ -131,6 +137,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           isEstimate: false,
         };
         onSelectLocation(userLoc);
+        onLocationDetected?.();
         localStorage.setItem('skycast_location_approved', 'true');
         localStorage.setItem('skycast_user_location', JSON.stringify(userLoc));
       }
@@ -144,6 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           (fallbackErr) => {
             setIsLocating(false);
             console.warn('Fallback location failed:', fallbackErr);
+            onLocationUnavailable?.(fallbackErr.code === 1 ? 'denied' : 'unavailable');
           },
           { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
         );
@@ -151,6 +159,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       }
       setIsLocating(false);
       console.warn('Location permission denied or unavailable:', err);
+      onLocationUnavailable?.(err.code === 1 ? 'denied' : 'unavailable');
     };
 
     navigator.geolocation.getCurrentPosition(
@@ -387,23 +396,44 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Sparkles className="w-3 h-3" />
             {t.quickPillsLabel}
           </span>
-          {featuredPills.map((loc) => {
+          {featuredPills.map((loc, idx) => {
             const isCurrent =
               Math.abs(loc.latitude - currentLocation.latitude) < 0.01 &&
               Math.abs(loc.longitude - currentLocation.longitude) < 0.01;
+            const isYourLocationActive =
+              currentLocation.id.startsWith('detected-locality-') ||
+              currentLocation.id.startsWith('gps-loc-') ||
+              currentLocation.id.startsWith('custom-coords-');
 
             return (
-              <button
-                key={loc.id}
-                onClick={() => onSelectLocation(loc)}
-                className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer ${
-                  isCurrent
-                    ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
-                    : 'text-slate-800 dark:text-slate-200 font-semibold'
-                }`}
-              >
-                {loc.name}
-              </button>
+              <React.Fragment key={loc.id}>
+                <button
+                  onClick={() => onSelectLocation(loc)}
+                  className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer ${
+                    isCurrent
+                      ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
+                      : 'text-slate-800 dark:text-slate-200 font-semibold'
+                  }`}
+                >
+                  {loc.name}
+                </button>
+                {idx === 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRequestUserLocation}
+                    disabled={isLocating}
+                    title={t.detectGPSLocation}
+                    className={`water-droplet-pill flex-shrink-0 px-3 py-1 rounded-full text-xs cursor-pointer flex items-center gap-1.5 ${
+                      isYourLocationActive
+                        ? 'water-droplet-pill-active text-[#007A8E] dark:text-cyan-200 font-bold'
+                        : 'text-[#007A8E] dark:text-cyan-300 font-semibold'
+                    }`}
+                  >
+                    <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
+                    <span>{t.yourLocation}</span>
+                  </button>
+                )}
+              </React.Fragment>
             );
           })}
         </div>

@@ -149,6 +149,12 @@ export interface Translations {
   taluk: string;
   modelForecastNotice: string;
   groundObservationNotice: string;
+  yourLocation: string;
+  locationPromptTitle: string;
+  locationPromptDescDenied: string;
+  locationPromptDescOff: string;
+  enableLocationRetry: string;
+  notNow: string;
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -301,6 +307,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     taluk: 'Taluk',
     modelForecastNotice: 'Coordinate-Based High-Resolution Forecast',
     groundObservationNotice: 'Ground Station Observation',
+    yourLocation: 'Your Location',
+    locationPromptTitle: 'Turn On Location for Local Weather',
+    locationPromptDescDenied: 'Location permission is currently turned off for SkyCast. Allow location access in your browser or device settings so we can show your locality weather directly.',
+    locationPromptDescOff: 'Your device location (GPS) appears to be turned off or unavailable. Please turn on device Location and tap Retry to view your locality weather directly.',
+    enableLocationRetry: 'Turn On / Retry Location',
+    notNow: 'Not Now',
   },
   kn: {
     appName: 'ಸ್ಕೈಕಾಸ್ಟ್ (SkyCast)',
@@ -451,6 +463,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     taluk: 'ತಾಲೂಕು',
     modelForecastNotice: 'ಭೌಗೋಳಿಕ ಮಾದರಿ ಆಧಾರಿತ ಹೆಚ್ಚಿನ ನಿಖರತೆಯ ಮುನ್ಸೂಚನೆ',
     groundObservationNotice: 'ಸ್ಥಳೀಯ ಮಾಪನ ಕೇಂದ್ರದ ವೀಕ್ಷಣೆ',
+    yourLocation: 'ನಿಮ್ಮ ಸ್ಥಳ',
+    locationPromptTitle: 'ಸ್ಥಳೀಯ ಹವಾಮಾನಕ್ಕಾಗಿ ಸ್ಥಳ (Location) ಆನ್ ಮಾಡಿ',
+    locationPromptDescDenied: 'SkyCast ಗೆ ಸ್ಥಳ ಅನುಮತಿ ಆಫ್ ಆಗಿದೆ. ನಿಮ್ಮ ಪ್ರದೇಶದ ಹವಾಮಾನವನ್ನು ನೇರವಾಗಿ ನೋಡಲು ದಯವಿಟ್ಟು ಬ್ರೌಸರ್ ಅಥವಾ ಸಾಧನದ ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ Location ಅನುಮತಿಸಿ.',
+    locationPromptDescOff: 'ನಿಮ್ಮ ಸಾಧನದ ಸ್ಥಳ (GPS) ಆಫ್ ಆಗಿದೆ ಅಥವಾ ಲಭ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ಪ್ರದೇಶದ ಹವಾಮಾನವನ್ನು ನೇರವಾಗಿ ನೋಡಲು Location ಆನ್ ಮಾಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    enableLocationRetry: 'ಸ್ಥಳ ಆನ್ ಮಾಡಿ / ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ',
+    notNow: 'ಈಗ ಬೇಡ',
   },
 };
 
