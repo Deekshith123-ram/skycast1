@@ -58,6 +58,133 @@ app.get('/api/rainviewer/public/weather-maps.json', async (_req: Request, res: R
   }
 });
 
+// EUMETSAT Meteosat-9 IODC (Indian Ocean) WMS regional overlay cache for Karnataka [lon 70..83, lat 8..22]
+const KARNATAKA_EUMETSAT_BBOX_3857 = '7792364.355529,893463.751013,9239517.735842,2511525.234846';
+const eumetsatCache: Record<string, { buffer: Buffer; timestamp: number }> = {};
+const eumetsatInFlight: Record<string, Promise<Buffer> | undefined> = {};
+
+async function fetchEumetsatLayerBuffer(type: 'clouds' | 'precip'): Promise<Buffer> {
+  const now = Date.now();
+  const cached = eumetsatCache[type];
+  if (cached && now - cached.timestamp < 10 * 60 * 1000) {
+    return cached.buffer;
+  }
+  if (eumetsatInFlight[type]) {
+    // If we have a slightly stale cached image, return it immediately while refresh completes
+    if (cached) return cached.buffer;
+    return eumetsatInFlight[type]!;
+  }
+
+  const wmsLayer = type === 'precip' ? 'msg_iodc:h63' : 'msg_iodc:ir108';
+  const url =
+    `https://view.eumetsat.int/geoserver/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap` +
+    `&LAYERS=${wmsLayer}&SRS=EPSG:3857&BBOX=${KARNATAKA_EUMETSAT_BBOX_3857}` +
+    `&WIDTH=512&HEIGHT=573&FORMAT=image/png&TRANSPARENT=true`;
+
+  const promise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 28000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'SkyCastWeatherApp/2.5 (Karnataka-Live-Weather)' },
+      });
+      if (!res.ok) {
+        throw new Error(`EUMETSAT WMS returned status ${res.status}`);
+      }
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('image/png')) {
+        throw new Error(`EUMETSAT WMS returned unexpected content-type: ${ct}`);
+      }
+      const buffer = Buffer.from(await res.arrayBuffer());
+      eumetsatCache[type] = { buffer, timestamp: Date.now() };
+      return buffer;
+    } finally {
+      clearTimeout(timer);
+      eumetsatInFlight[type] = undefined;
+    }
+  })();
+
+  eumetsatInFlight[type] = promise;
+  if (cached) {
+    void promise.catch(() => {});
+    return cached.buffer;
+  }
+  return promise;
+}
+
+app.get('/api/satellite/eumetsat-overlay', async (req: Request, res: Response) => {
+  const type = req.query.type === 'precip' ? 'precip' : 'clouds';
+  try {
+    const buffer = await fetchEumetsatLayerBuffer(type);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(buffer);
+  } catch (err: any) {
+    console.warn(`EUMETSAT ${type} overlay notice:`, err?.message || err);
+    if (eumetsatCache[type]) {
+      res.setHeader('Content-Type', 'image/png');
+      res.send(eumetsatCache[type].buffer);
+      return;
+    }
+    res.status(502).json({ error: 'EUMETSAT satellite overlay temporarily unavailable' });
+  }
+});
+
+// NASA GIBS latest valid populated TrueColor swath date lookup for Karnataka
+let cachedGibsMeta: { date: string; layer: string; tileUrl: string; checkedAt: number } | null = null;
+async function resolveLatestGibsMeta() {
+  const now = Date.now();
+  if (cachedGibsMeta && now - cachedGibsMeta.checkedAt < 30 * 60 * 1000) {
+    return cachedGibsMeta;
+  }
+
+  const layer = 'VIIRS_NOAA20_CorrectedReflectance_TrueColor';
+  for (let offset = 0; offset <= 3; offset++) {
+    const d = new Date(Date.now() - offset * 86400000);
+    const dateStr = d.toISOString().slice(0, 10);
+    const probeUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${dateStr}/GoogleMapsCompatible_Level9/6/29/45.jpg`;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      const r = await fetch(probeUrl, { signal: controller.signal });
+      clearTimeout(timer);
+      if (r.ok) {
+        const buf = await r.arrayBuffer();
+        // Empty un-imaged nighttime/blank JPEG tiles are ~1665 bytes; populated Karnataka passes are > 3000 bytes
+        if (buf.byteLength > 2500) {
+          cachedGibsMeta = {
+            date: dateStr,
+            layer,
+            tileUrl: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${dateStr}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+            checkedAt: now,
+          };
+          return cachedGibsMeta;
+        }
+      }
+    } catch {
+      // Try earlier date
+    }
+  }
+
+  const fallbackDate = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  return {
+    date: fallbackDate,
+    layer,
+    tileUrl: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${fallbackDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+    checkedAt: now,
+  };
+}
+
+app.get('/api/satellite/gibs-latest', async (_req: Request, res: Response) => {
+  try {
+    const meta = await resolveLatestGibsMeta();
+    res.json(meta);
+  } catch (err: any) {
+    res.status(502).json({ error: err?.message || 'GIBS metadata unavailable' });
+  }
+});
+
 // Health check endpoint for Cloud Run and container readiness
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', service: 'skycast', timestamp: new Date().toISOString() });
@@ -267,6 +394,12 @@ async function startServer() {
 
   app.listen(port, '0.0.0.0', () => {
     console.log(`SkyCast full-stack server running at http://0.0.0.0:${port}`);
+    // Softly pre-warm GIBS & EUMETSAT Indian Ocean caches sequentially in background
+    void (async () => {
+      await resolveLatestGibsMeta().catch(() => {});
+      await fetchEumetsatLayerBuffer('clouds').catch(() => {});
+      await fetchEumetsatLayerBuffer('precip').catch(() => {});
+    })();
   });
 }
 

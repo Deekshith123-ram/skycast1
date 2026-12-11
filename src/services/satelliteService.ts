@@ -193,23 +193,118 @@ export function getGibsDateString(daysOffset = 0): string {
 }
 
 // Generate NASA GIBS Tile URL for TrueColor Clouds
-export function getNasaGibsTileUrl(layer: 'MODIS_Terra' | 'VIIRS_SNPP' | 'MODIS_Aqua' = 'MODIS_Terra', dateStr?: string): string {
-  const defaultOffset = 1;
-  const date = dateStr || getGibsDateString(defaultOffset);
+export function getNasaGibsTileUrl(layer: 'NOAA20' | 'NOAA21' | 'MODIS_Aqua' = 'NOAA20', dateStr?: string): string {
+  const date = dateStr || getGibsDateString(1);
   const layerName =
-    layer === 'VIIRS_SNPP'
-      ? 'VIIRS_SNPP_CorrectedReflectance_TrueColor'
+    layer === 'NOAA21'
+      ? 'VIIRS_NOAA21_CorrectedReflectance_TrueColor'
       : layer === 'MODIS_Aqua'
       ? 'MODIS_Aqua_CorrectedReflectance_TrueColor'
-      : 'MODIS_Terra_CorrectedReflectance_TrueColor';
+      : 'VIIRS_NOAA20_CorrectedReflectance_TrueColor';
 
   return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layerName}/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
 }
 
-// Generate NASA GIBS Tile URL for Night Thermal Infrared (Band I5 Brightness Temperature)
+// Generate NASA GIBS Tile URL for Thermal Infrared (Band I5 Brightness Temperature)
 export function getNasaGibsThermalIRUrl(dateStr?: string): string {
-  const date = dateStr || getGibsDateString(0);
-  return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_Brightness_Temp_BandI5_Night/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`;
+  const date = dateStr || getGibsDateString(1);
+  return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_Brightness_Temp_BandI5_Day/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`;
+}
+
+export interface GibsMeta {
+  date: string;
+  layer: string;
+  tileUrl: string;
+}
+
+export async function fetchLatestGibsMeta(): Promise<GibsMeta> {
+  const fallbackDate = getGibsDateString(1);
+  const fallback: GibsMeta = {
+    date: fallbackDate,
+    layer: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor',
+    tileUrl: getNasaGibsTileUrl('NOAA20', fallbackDate),
+  };
+
+  try {
+    const res = await fetch('/api/satellite/gibs-latest');
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      const data = await res.json();
+      if (data?.tileUrl) {
+        return data as GibsMeta;
+      }
+    }
+  } catch {}
+
+  return fallback;
+}
+
+// Bounding box matching /api/satellite/eumetsat-overlay EPSG:3857 image
+export const EUMETSAT_KARNATAKA_BOUNDS: [[number, number], [number, number]] = [
+  [8, 70],
+  [22, 83],
+];
+
+/**
+ * Fetches genuine real-time Meteosat-9 Indian Ocean IR108 satellite imagery via /api/satellite/eumetsat-overlay?type=clouds
+ * and converts warm clear-sky/ground dark pixels smoothly to transparent alpha so real cloud formations float cleanly over terrain.
+ */
+export async function fetchEumetsatCloudDataUrl(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const res = await fetch('/api/satellite/eumetsat-overlay?type=clouds');
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('image/png')) return null;
+
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to decode EUMETSAT IR image'));
+        el.src = objUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || 640;
+      canvas.height = img.naturalHeight || 716;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.drawImage(img, 0, 0);
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+
+      // IR108: dark = warm surface/clear sky, bright = cold cloud tops
+      const maxCloudRow = Math.max(0, canvas.height - 12);
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          const i = (y * canvas.width + x) * 4;
+          const lum = (data[i] + data[i + 1] + data[i + 2]) / 3;
+          if (y >= maxCloudRow || lum < 110 || data[i + 3] === 0) {
+            data[i + 3] = 0;
+          } else {
+            const norm = Math.min(1, (lum - 110) / 135);
+            data[i] = Math.round(224 + norm * 31);
+            data[i + 1] = Math.round(238 + norm * 17);
+            data[i + 2] = 255;
+            data[i + 3] = Math.round(Math.pow(norm, 0.85) * 238);
+          }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return canvas.toDataURL('image/png');
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  } catch (err) {
+    console.warn('EUMETSAT cloud overlay notice:', err);
+    return null;
+  }
 }
 
 export interface SpatialGridPoint {
