@@ -245,15 +245,40 @@ export const EUMETSAT_KARNATAKA_BOUNDS: [[number, number], [number, number]] = [
   [22, 83],
 ];
 
+const KARNATAKA_EUMETSAT_BBOX_3857 = '7792364.355529,893463.751013,9239517.735842,2511525.234846';
+
+export function getDirectEumetsatWmsUrl(type: 'clouds' | 'precip'): string {
+  const wmsLayer = type === 'precip' ? 'msg_iodc:h63' : 'msg_iodc:ir108';
+  return (
+    `https://view.eumetsat.int/geoserver/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap` +
+    `&LAYERS=${wmsLayer}&SRS=EPSG:3857&BBOX=${KARNATAKA_EUMETSAT_BBOX_3857}` +
+    `&WIDTH=512&HEIGHT=573&FORMAT=image/png&TRANSPARENT=true`
+  );
+}
+
 /**
  * Fetches genuine real-time Meteosat-9 Indian Ocean IR108 satellite imagery via /api/satellite/eumetsat-overlay?type=clouds
- * and converts warm clear-sky/ground dark pixels smoothly to transparent alpha so real cloud formations float cleanly over terrain.
+ * (with direct CORS-enabled EUMETSAT GeoServer fallback) and converts warm clear-sky/ground pixels smoothly to transparent alpha.
  */
 export async function fetchEumetsatCloudDataUrl(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
 
   try {
-    const res = await fetch('/api/satellite/eumetsat-overlay?type=clouds');
+    let res: Response | null = null;
+    try {
+      const proxyRes = await fetch('/api/satellite/eumetsat-overlay?type=clouds');
+      const proxyCt = proxyRes.headers.get('content-type') || '';
+      if (proxyRes.ok && proxyCt.includes('image/png')) {
+        res = proxyRes;
+      }
+    } catch {
+      // Fall back to direct EUMETSAT WMS below
+    }
+
+    if (!res) {
+      res = await fetch(getDirectEumetsatWmsUrl('clouds'));
+    }
+
     const ct = res.headers.get('content-type') || '';
     if (!res.ok || !ct.includes('image/png')) return null;
 

@@ -10,6 +10,7 @@ import {
   fetchSatelliteRadarFrames,
   fetchLatestGibsMeta,
   fetchEumetsatCloudDataUrl,
+  getDirectEumetsatWmsUrl,
   EUMETSAT_KARNATAKA_BOUNDS,
 } from '../services/satelliteService';
 import { fetchAllKarnatakaDistrictsRain } from '../services/weatherService';
@@ -289,6 +290,7 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
 
         // Optional live Doppler rain radar & satellite precip stacked above cloud tops (maxNativeZoom: 7 prevents RainViewer zoom errors)
         if (showRadarOverClouds) {
+          let precipFallbackApplied = false;
           const precipOverlay = L.imageOverlay(
             `/api/satellite/eumetsat-overlay?type=precip&v=${precipCacheBuster}`,
             EUMETSAT_KARNATAKA_BOUNDS,
@@ -297,6 +299,12 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
               zIndex: 430,
             }
           ).addTo(map);
+          precipOverlay.on('error', () => {
+            if (!precipFallbackApplied) {
+              precipFallbackApplied = true;
+              precipOverlay.setUrl(`${getDirectEumetsatWmsUrl('precip')}&_t=${precipCacheBuster}`);
+            }
+          });
           precipRef.current = precipOverlay;
 
           if (latestRadarPath) {
@@ -326,6 +334,7 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
         labelsRef.current = darkLabelsLayer;
 
         // Real-time EUMETSAT H-SAF Satellite Precipitation Rate over Karnataka & South India
+        let precipFallbackApplied = false;
         const precipOverlay = L.imageOverlay(
           `/api/satellite/eumetsat-overlay?type=precip&v=${precipCacheBuster}`,
           EUMETSAT_KARNATAKA_BOUNDS,
@@ -334,6 +343,12 @@ export const SatelliteMap: React.FC<SatelliteMapProps> = ({
             zIndex: 410,
           }
         ).addTo(map);
+        precipOverlay.on('error', () => {
+          if (!precipFallbackApplied) {
+            precipFallbackApplied = true;
+            precipOverlay.setUrl(`${getDirectEumetsatWmsUrl('precip')}&_t=${precipCacheBuster}`);
+          }
+        });
         precipRef.current = precipOverlay;
 
         // Live RainViewer Doppler echo tiles (maxNativeZoom: 7 prevents Zoom Level Not Supported placeholders)

@@ -37,6 +37,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
+          navigateFallbackDenylist: [/^\/api\//],
           // Keep live weather/API responses out of the precache so updated data is fetched online.
         },
         devOptions: {
