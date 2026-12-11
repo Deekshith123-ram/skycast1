@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, X, Smartphone, Monitor, Share } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
-export const PWAInstallButton: React.FC = () => {
+export const PWAInstallButton: React.FC<{ fullWidth?: boolean; onTriggered?: () => void }> = ({
+  fullWidth = false,
+  onTriggered,
+}) => {
   const { isInstallable, isInstalled, isAndroid, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
-  // If already installed and running in standalone mode, hide button
+  // If already installed and running in standalone mode, hide button completely
   if (isInstalled) return null;
 
   const handleInstall = async () => {
@@ -14,6 +18,7 @@ export const PWAInstallButton: React.FC = () => {
       const accepted = await install();
       if (accepted) {
         setShowGuide(false);
+        onTriggered?.();
         return;
       }
     }
@@ -24,14 +29,16 @@ export const PWAInstallButton: React.FC = () => {
     <>
       <button
         onClick={handleInstall}
-        className="water-droplet-btn flex-shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-emerald-700 dark:text-emerald-300 shadow-md cursor-pointer"
+        className={`water-droplet-btn flex-shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-bold text-emerald-700 dark:text-emerald-300 shadow-md cursor-pointer ${
+          fullWidth ? 'w-full rounded-xl py-2.5' : ''
+        }`}
         title="Install SkyCast on this device"
       >
-        <Download className="w-4 h-4" />
+        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         <span>Install App</span>
       </button>
 
-      {showGuide && (
+      {showGuide && typeof document !== 'undefined' && createPortal(
         <div
           onClick={(event) => {
             if (event.target === event.currentTarget) setShowGuide(false);
@@ -96,7 +103,8 @@ export const PWAInstallButton: React.FC = () => {
               Got it
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

@@ -11,13 +11,56 @@ const isRunningStandalone = (): boolean => {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: fullscreen)').matches ||
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    window.matchMedia('(display-mode: minimal-ui)').matches ||
+    window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    document.referrer.startsWith('android-app://')
   );
 };
 
+// Shared module-level PWA install state so early beforeinstallprompt events
+// are never missed and all components stay synchronized.
+let sharedDeferredPrompt: BeforeInstallPromptEvent | null = null;
+let sharedIsInstalled: boolean = isRunningStandalone();
+const subscribers = new Set<() => void>();
+
+const notifySubscribers = () => {
+  subscribers.forEach((cb) => cb());
+};
+
+if (typeof window !== 'undefined') {
+  const syncStandaloneState = () => {
+    const standalone = isRunningStandalone();
+    if (standalone !== sharedIsInstalled) {
+      sharedIsInstalled = standalone;
+      if (standalone) {
+        sharedDeferredPrompt = null;
+      }
+      notifySubscribers();
+    }
+  };
+
+  window.addEventListener('beforeinstallprompt', (event: Event) => {
+    event.preventDefault();
+    sharedDeferredPrompt = event as BeforeInstallPromptEvent;
+    notifySubscribers();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    sharedIsInstalled = true;
+    sharedDeferredPrompt = null;
+    notifySubscribers();
+  });
+
+  ['(display-mode: standalone)', '(display-mode: fullscreen)', '(display-mode: minimal-ui)', '(display-mode: window-controls-overlay)'].forEach(
+    (query) => {
+      window.matchMedia(query).addEventListener?.('change', syncStandaloneState);
+    }
+  );
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState<boolean>(isRunningStandalone);
+  const [, setTick] = useState(0);
   const [isAndroid, setIsAndroid] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
@@ -26,55 +69,46 @@ export function usePWAInstall() {
     setIsAndroid(/android/i.test(userAgent));
     setIsIOS(/iphone|ipad|ipod/i.test(userAgent));
 
-    const standaloneQuery = window.matchMedia('(display-mode: standalone)');
-    const updateInstalledState = () => setIsInstalled(isRunningStandalone());
+    // Re-evaluate standalone state on mount
+    const standaloneNow = isRunningStandalone();
+    if (standaloneNow && !sharedIsInstalled) {
+      sharedIsInstalled = true;
+      sharedDeferredPrompt = null;
+    }
 
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    standaloneQuery.addEventListener?.('change', updateInstalledState);
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
-
+    const listener = () => setTick((t) => t + 1);
+    subscribers.add(listener);
     return () => {
-      standaloneQuery.removeEventListener?.('change', updateInstalledState);
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
+      subscribers.delete(listener);
     };
   }, []);
 
   const install = useCallback(async (): Promise<boolean> => {
-    if (!deferredPrompt) return false;
+    if (!sharedDeferredPrompt) return false;
 
     try {
-      await deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      setDeferredPrompt(null);
+      await sharedDeferredPrompt.prompt();
+      const { outcome } = await sharedDeferredPrompt.userChoice;
+      sharedDeferredPrompt = null;
 
       if (outcome === 'accepted') {
-        // appinstalled / standalone mode is the source of truth for installed state.
+        sharedIsInstalled = true;
+        notifySubscribers();
         return true;
       }
+      notifySubscribers();
     } catch (error) {
       console.warn('SkyCast install prompt failed:', error);
     }
 
     return false;
-  }, [deferredPrompt]);
+  }, []);
 
   return {
-    isInstallable: Boolean(deferredPrompt),
-    isInstalled,
+    isInstallable: Boolean(sharedDeferredPrompt),
+    isInstalled: sharedIsInstalled,
     isAndroid,
     isIOS,
     install,
   };
 }
-

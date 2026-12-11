@@ -39,6 +39,10 @@ export default defineConfig(() => {
           skipWaiting: true,
           // Keep live weather/API responses out of the precache so updated data is fetched online.
         },
+        devOptions: {
+          enabled: true,
+          type: 'module',
+        },
       }),
     ],
     resolve: {

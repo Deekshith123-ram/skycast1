@@ -234,6 +234,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
+          {/* Mobile-only Install App button on top row (automatically returns null when installed) */}
+          <div className="sm:hidden order-1 ml-auto flex items-center">
+            <PWAInstallButton />
+          </div>
+
           {/* Search Bar with Autocomplete Dropdown - Transparent Liquid Glass Surface */}
           <div ref={searchContainerRef} className="relative order-2 w-full sm:w-auto sm:flex-1 sm:max-w-md sm:mx-4">
             <div className="water-droplet-search relative flex items-center px-1">

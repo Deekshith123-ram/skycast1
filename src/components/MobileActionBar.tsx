@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Language, TRANSLATIONS } from '../services/languageService';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface MobileActionBarProps {
   theme: 'dark' | 'light';
@@ -226,6 +227,9 @@ export const MobileActionBar: React.FC<MobileActionBarProps> = ({
                 <span>{t.settings}</span>
               </button>
             </div>
+
+            {/* Install App Suggestion (Hidden automatically inside already-installed standalone apps) */}
+            <PWAInstallButton fullWidth />
           </div>
         </div>
       )}
